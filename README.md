@@ -57,8 +57,8 @@ Soal tambahan adalah file `.json` dengan bentuk ini:
 ```
 
 - `nama`: huruf kecil, angka, dan tanda minus. File dengan `nama` yang sama akan menggantikan yang lama.
-- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
-- `t` topik, `l` tingkat (1 mudah, 2 sedang, 3 sulit), `s` sumber. Sumber yang diawali `IOB` otomatis masuk ke simulasi **IOB Kelas 4**.
+- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220, Prelim 3, Final, Challenge, dan Rising Star memakai 301, 401, 501, dan 601, IMC memakai 701 sampai 725, dan JSO memakai 801 sampai 830. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
+- `t` topik, `l` tingkat (1 mudah, 2 sedang, 3 sulit), `s` sumber. Sumber yang diawali `IOB` otomatis masuk ke simulasi **IOB Kelas 4**, `IMC` ke simulasi **IMC Level 2**, dan `JSO` ke simulasi **JSO Level 2**.
 - Pilihan ganda: `o` berisi pilihan dan `a` adalah nomor jawaban benar, mulai dari 0. Isian singkat: tanpa `o`, dan `a` berupa teks.
 - `g` (opsional) berisi gambar dalam format SVG.
 

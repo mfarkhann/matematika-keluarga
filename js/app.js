@@ -10,6 +10,8 @@ const SIMS = [
   { nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", cat: "Mengacu format 2025: 20 soal isian singkat, 60 menit" },
   { nama: "OSN-K SD (pilihan ganda)", n: 15, m: 60, tipe: "pg", cat: "Perkiraan, cek panduan resmi lalu ubah angkanya" },
   { nama: "IOB Kelas 4 (campuran)", n: 20, m: 60, tipe: "", src: "IOB", cat: "Soal IOB. Waktu 60 menit hanya perkiraan, cek panduan IOB" },
+  { nama: "IMC Level 2 (Intan Mutia)", n: 25, m: 45, tipe: "pg", src: "IMC", cat: "Soal IMC. Waktu 45 menit sesuai lembar soal. Level 2 tergolong mudah" },
+  { nama: "JSO Level 2 (Junior Science Olympiad)", n: 30, m: 60, tipe: "pg", src: "JSO", cat: "Soal JSO. Waktu 60 menit sesuai lembar soal. Level 2 tergolong mudah" },
   { nama: "Olimpiade swasta (campuran)", n: 20, m: 60, tipe: "", cat: "Atur sesuai penyelenggara" }
 ];
 
