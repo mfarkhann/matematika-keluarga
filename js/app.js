@@ -1,0 +1,397 @@
+import * as B from "./backend.js";
+import PUB from "./soal-publik.js";
+
+// ---------- konfigurasi ----------
+const L = ["", "Mudah", "Sedang", "Sulit"];
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+// Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
+// Sesuaikan dengan panduan resmi tiap lomba.
+const SIMS = [
+  { nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", cat: "Mengacu format 2025: 20 soal isian singkat, 60 menit" },
+  { nama: "OSN-K SD (pilihan ganda)", n: 15, m: 60, tipe: "pg", cat: "Perkiraan, cek panduan resmi lalu ubah angkanya" },
+  { nama: "IOB Kelas 4 (campuran)", n: 20, m: 60, tipe: "", src: "IOB", cat: "Soal IOB. Waktu 60 menit hanya perkiraan, cek panduan IOB" },
+  { nama: "Olimpiade swasta (campuran)", n: 20, m: 60, tipe: "", cat: "Atur sesuai penyelenggara" }
+];
+
+// ---------- util ----------
+const $ = document.getElementById("app");
+const $id = i => document.getElementById(i);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nrm = v => { v = String(v).trim().replace(/\s/g, "").replace(",", "."); if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, ""); return v; };
+const cek = (q, a) => a !== undefined && (q.o ? a === q.a : nrm(a) === nrm(q.a));
+const shuf = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+const clone = x => JSON.parse(JSON.stringify(x));
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* abaikan */ } }
+};
+const dayKey = t => { const d = new Date(t == null ? Date.now() : t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const blank = name => ({ name: name, created: Date.now(), last: 0, q: {}, days: {}, log: [] });
+const norm = p => { p.q = p.q || {}; p.days = p.days || {}; p.log = p.log || []; return p; };
+const okId = id => /^[A-Za-z0-9_-]{1,60}$/.test(id);
+const normKode = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const rel = ts => { if (!ts) return "belum pernah"; const d = Math.round((new Date(dayKey() + "T00:00:00") - new Date(dayKey(ts) + "T00:00:00")) / 864e5); return d <= 0 ? "hari ini" : d === 1 ? "kemarin" : d + " hari lalu"; };
+function errText(e) {
+  const c = (e && e.code) || "";
+  const M = {
+    "auth/invalid-credential": "Email atau password salah.",
+    "auth/wrong-password": "Email atau password salah.",
+    "auth/user-not-found": "Email atau password salah.",
+    "auth/email-already-in-use": "Email ini sudah terdaftar. Gunakan Masuk.",
+    "auth/weak-password": "Password minimal 6 karakter.",
+    "auth/invalid-email": "Format email salah.",
+    "auth/too-many-requests": "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
+    "auth/operation-not-allowed": "Metode masuk belum diaktifkan di Firebase (lihat README, langkah A2).",
+    "auth/admin-restricted-operation": "Metode masuk belum diaktifkan di Firebase (lihat README, langkah A2).",
+    "auth/network-request-failed": "Tidak ada koneksi internet.",
+    "permission-denied": "Ditolak oleh aturan keamanan. Pastikan aturan Firestore sudah dipasang (README, langkah A4).",
+    "unavailable": "Tidak ada koneksi internet."
+  };
+  return M[c] || ("Terjadi kesalahan" + (c ? " (" + c + ")" : "") + ".");
+}
+
+// ---------- bank soal ----------
+let Q = [], T = [], QB = {}, BANKS = [];
+function rebuild() {
+  Q = []; QB = {};
+  PUB.concat(...BANKS.map(b => b.items)).forEach(x => { if (x && x.id != null && !QB[x.id]) { QB[x.id] = x; Q.push(x); } });
+  T = [...new Set(Q.map(x => x.t))];
+}
+rebuild();
+
+// ---------- state ----------
+let FID = null, KODE = "", KODE_IN = "", PARENT = false, KIDS = {}, READY = false, OFFLINE = false, SLOW = false, ERR = null, MSG = "", MSGB = "";
+let CUR = null, P = null, SYNC = "";
+let scr = "muat", Z = null, tm = null, ft = null, flushing = false, again = false, slowT = null;
+let DQ = new Set(), DD = new Set(), LOGD = false;
+let CONFIRM = null, CONFIRMB = null;
+let UN = [];
+
+// ---------- data anak ----------
+function applyA(p, id, ok, ts) {
+  const r = p.q[id] || (p.q[id] = { b: 0, s: 0 });
+  if (ok) r.b++; else r.s++;
+  r.last = ok ? 1 : 0; p.last = ts;
+  const k = dayKey(ts), d = p.days[k] || (p.days[k] = { n: 0, k: 0 });
+  d.n++; if (ok) d.k++;
+}
+function answer(q, ok) { const ts = Date.now(); applyA(P, q.id, ok, ts); DQ.add(q.id); DD.add(dayKey(ts)); sched(); }
+function logSession(e) { P.log.push(e); P.log = P.log.slice(-30); LOGD = true; sched(); }
+function sync(s) { SYNC = s; const e = $id("sync"); if (e) e.textContent = s; }
+function sched() { clearTimeout(ft); ft = setTimeout(flush, 1200); sync("Belum tersimpan"); }
+async function flush() {
+  clearTimeout(ft);
+  if (!FID || !CUR || !P) return;
+  if (flushing) { again = true; return; }
+  if (!DQ.size && !LOGD) return;
+  flushing = true; sync("Menyimpan…");
+  const qs = [...DQ], ds = [...DD], lg = LOGD;
+  DQ.clear(); DD.clear(); LOGD = false;
+  const patch = { last: P.last, q: {}, days: {} };
+  qs.forEach(id => { patch.q[id] = P.q[id]; });
+  ds.forEach(k => { patch.days[k] = P.days[k]; });
+  if (lg) patch.log = P.log;
+  let failed = false;
+  try { await B.saveKid(FID, CUR, patch); sync(OFFLINE ? "Tersimpan di perangkat" : "Tersimpan"); }
+  catch (e) {
+    if (e && e.code === "permission-denied") { sync("Data anak ini tidak bisa disimpan"); }
+    else { failed = true; qs.forEach(i => DQ.add(i)); ds.forEach(k => DD.add(k)); if (lg) LOGD = true; sync("Belum tersimpan, mencoba lagi"); }
+  }
+  flushing = false;
+  if (failed) ft = setTimeout(flush, 8000);
+  else if (again || DQ.size || LOGD) { again = false; flush(); }
+}
+window.addEventListener("pagehide", flush);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+
+// ---------- masuk keluarga ----------
+async function boot() {
+  if (!B.configured()) { scr = "setup"; render(true); return; }
+  render(true);
+  try { await B.ready(); } catch (e) { /* lanjut */ }
+  KODE = ls.get("mat.kode") || "";
+  if (!KODE) { scr = "kode"; render(true); return; }
+  await enter(KODE, true);
+}
+async function enter(kode, silent) {
+  try {
+    const fid = await B.famId(kode);
+    if (!B.user()) await B.signAnon();
+    let info;
+    try { info = await B.famInfo(fid); }
+    catch (e) { if (silent && e && e.code === "unavailable") info = { exists: true, ownerUid: null }; else throw e; }
+    if (!info.exists) { ls.del("mat.kode"); KODE = ""; MSG = "Kode keluarga tidak ditemukan. Periksa penulisannya."; scr = "kode"; render(true); return; }
+    unsub();
+    FID = fid; KODE = kode; ls.set("mat.kode", kode); MSG = "";
+    const u = B.user();
+    PARENT = !!(u && !u.isAnonymous && info.ownerUid && u.uid === info.ownerUid);
+    READY = false; SLOW = false; ERR = null; scr = "muat"; render(true);
+    subscribe();
+  } catch (e) { MSG = errText(e); scr = silent ? "muat" : "kode"; ERR = silent ? (e && e.code) || "error" : null; render(true); }
+}
+function unsub() { UN.forEach(f => { try { f(); } catch (e) { /* abaikan */ } }); UN = []; clearTimeout(slowT); }
+function subscribe() {
+  UN.push(B.watchKids(FID, (list, fromCache) => {
+    KIDS = {}; list.forEach(k => { if (okId(k.id)) KIDS[k.id] = k.data; });
+    OFFLINE = fromCache;
+    if (!READY) { READY = true; clearTimeout(slowT); onReady(); }
+    else refreshP();
+    if (scr !== "home") render(false);
+  }, e => { ERR = (e && e.code) || "error"; clearTimeout(slowT); if (scr === "muat") render(true); }));
+  UN.push(B.watchBank(FID, list => {
+    BANKS = list.map(b => ({ id: b.id, judul: b.data.judul || b.id, items: Array.isArray(b.data.items) ? b.data.items : [] }))
+      .sort((a, b) => String(a.judul).localeCompare(String(b.judul)));
+    rebuild();
+    if (scr === "dash" || scr === "home") render(false);
+  }, () => { /* soal tambahan tidak wajib */ }));
+  slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000);
+}
+function onReady() {
+  if (scr !== "muat") return;
+  const r = ls.get("mat.anak");
+  if (r && KIDS[r]) pilih(r); else { scr = "pilih"; render(true); }
+}
+function refreshP() { if (CUR && KIDS[CUR] && !DQ.size && !LOGD && !flushing && !Z) P = norm(clone(KIDS[CUR])); }
+function pilih(id) {
+  if (!KIDS[id]) return;
+  CUR = id; P = norm(clone(KIDS[id])); DQ.clear(); DD.clear(); LOGD = false; ls.set("mat.anak", id); sync(""); scr = "home"; render(true);
+}
+
+// ---------- aksi (delegasi event) ----------
+const A = {};
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  const f = A[b.dataset.act];
+  if (f) { e.preventDefault(); f(b.dataset, b); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const t = e.target;
+  if (t && t.dataset && t.dataset.enter && A[t.dataset.enter]) { e.preventDefault(); A[t.dataset.enter](t.dataset, t); }
+});
+
+A.kodeMasuk = () => {
+  const k = normKode($id("ko").value); KODE_IN = $id("ko").value;
+  if (k.length < 10) { MSG = "Kode keluarga minimal 10 karakter."; render(true); return; }
+  MSG = ""; scr = "muat"; render(true); enter(k, false);
+};
+A.keOrtu = () => { const i = $id("ko"); if (i) KODE_IN = i.value; MSG = ""; scr = "ortu"; render(true); };
+A.keKode = () => { MSG = ""; scr = "kode"; render(true); };
+function amsg(t) { const e = $id("am"); if (e) e.innerHTML = t ? `<div class="note" role="alert">${esc(t)}</div>` : ""; else { MSG = t; render(true); } }
+async function ortuAuth(mode) {
+  const kodeRaw = $id("ko").value, em = $id("em").value.trim(), pw = $id("pw").value;
+  KODE_IN = kodeRaw; const kode = normKode(kodeRaw);
+  if (kode.length < 10) { amsg("Kode keluarga minimal 10 karakter. Contoh: tiga kata acak dan angka, seperti jeruk-biru-meja-72."); return; }
+  if (!em || !pw) { amsg("Isi email dan password."); return; }
+  amsg("Memproses…");
+  try {
+    const fid = await B.famId(kode);
+    if (mode === "signup") {
+      await B.parentSignup(em, pw);
+      const info = await B.famInfo(fid);
+      if (info.exists) { await B.logout(); amsg("Kode ini sudah dipakai keluarga lain. Pilih kode lain, atau gunakan Masuk."); return; }
+      await B.createFamily(fid);
+    } else {
+      await B.parentLogin(em, pw);
+      const info = await B.famInfo(fid);
+      if (!info.exists || info.ownerUid !== B.user().uid) { await B.logout(); amsg("Kode keluarga tidak cocok dengan akun ini."); return; }
+    }
+    MSG = ""; await enter(kode, false);
+  } catch (e) { amsg(errText(e)); }
+}
+A.ortuLogin = () => ortuAuth("login");
+A.ortuSignup = () => ortuAuth("signup");
+A.pilih = d => pilih(d.id);
+A.ganti = async () => { await flush(); CUR = null; P = null; DQ.clear(); DD.clear(); LOGD = false; ls.del("mat.anak"); sync(""); scr = "pilih"; render(true); };
+A.gantiKode = async () => {
+  await flush(); unsub(); ls.del("mat.kode"); ls.del("mat.anak");
+  KODE = ""; FID = null; KIDS = {}; BANKS = []; rebuild(); CUR = null; P = null; READY = false; PARENT = false; MSG = ""; scr = "kode"; render(true);
+};
+A.addKid = async () => {
+  const m = $id("msg"), name = $id("nm").value.trim().slice(0, 20);
+  if (!name) { m.textContent = "Tulis nama panggilan dulu."; return; }
+  if (Object.values(KIDS).some(k => String(k.name).toLowerCase() === name.toLowerCase())) { m.textContent = "Nama itu sudah ada. Pilih dari daftar di atas."; return; }
+  const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  m.textContent = "Menyimpan…";
+  try { await B.createKid(FID, id, blank(name)); KIDS[id] = KIDS[id] || blank(name); pilih(id); }
+  catch (e) { m.textContent = errText(e); }
+};
+A.delAsk = d => { CONFIRM = d.id; render(true); };
+A.delNo = () => { CONFIRM = null; render(true); };
+A.delKid = async d => {
+  try { await B.deleteKid(FID, d.id); delete KIDS[d.id]; if (CUR === d.id) { CUR = null; P = null; ls.del("mat.anak"); } } catch (e) { /* tampilkan ulang */ }
+  CONFIRM = null; render(true);
+};
+A.openDash = () => { if (!PARENT) return; scr = "dash"; render(true); };
+A.tutupDash = () => { CONFIRM = null; CONFIRMB = null; scr = CUR ? "home" : "pilih"; render(true); };
+A.keluarAkun = async () => {
+  await flush();
+  try { await B.logout(); await B.signAnon(); } catch (e) { /* abaikan */ }
+  PARENT = false; scr = CUR ? "home" : "pilih"; render(true);
+};
+function checkBank(d) {
+  if (!d || typeof d !== "object") return "bukan JSON yang benar";
+  if (!/^[a-z0-9-]{1,40}$/.test(d.nama || "")) return "\"nama\" harus huruf kecil, angka, atau tanda minus";
+  if (!Array.isArray(d.items) || !d.items.length) return "tidak ada soal";
+  if (JSON.stringify(d).length > 900000) return "terlalu besar (maksimal 900 KB per file)";
+  for (const x of d.items) {
+    if (!Number.isInteger(x.id) || typeof x.t !== "string" || ![1, 2, 3].includes(x.l) || typeof x.q !== "string" || typeof x.p !== "string") return "format soal salah (id " + x.id + ")";
+    if (x.o) { if (!Array.isArray(x.o) || !Number.isInteger(x.a)) return "pilihan atau jawaban salah (id " + x.id + ")"; }
+    else if (typeof x.a !== "string") return "jawaban isian harus berupa teks (id " + x.id + ")";
+  }
+  return "";
+}
+A.upBank = async () => {
+  const files = [...($id("fb").files || [])];
+  if (!files.length) { MSGB = "Pilih file JSON dulu."; render(true); return; }
+  const out = [];
+  for (const f of files) {
+    try {
+      const d = JSON.parse(await f.text()), v = checkBank(d);
+      if (v) { out.push(f.name + ": " + v); continue; }
+      await B.putBank(FID, d.nama, { judul: d.judul || d.nama, items: d.items });
+      out.push(f.name + ": berhasil, " + d.items.length + " soal");
+    } catch (e) { out.push(f.name + ": gagal. " + errText(e)); }
+  }
+  MSGB = out.join(" · "); render(true);
+};
+A.bankAsk = d => { CONFIRMB = d.id; render(true); };
+A.bankNo = () => { CONFIRMB = null; render(true); };
+A.bankDel = async d => { try { await B.delBank(FID, d.id); } catch (e) { MSGB = errText(e); } CONFIRMB = null; render(true); };
+
+// ---------- tampilan ----------
+function typing() { const a = document.activeElement; return !!a && a.tagName === "INPUT"; }
+function render(force) {
+  if (!force && (Z || typing())) return;
+  ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash })[scr]();
+}
+const note = () => MSG ? `<div class="note" role="alert">${esc(MSG)}</div>` : "";
+function warn(t) { const e = $id("w"); if (e) e.textContent = t; }
+
+function vSetup() {
+  $.innerHTML = `<h1>Latihan Matematika</h1><div class="note">Aplikasi belum dihubungkan ke Firebase. Isi file <code>js/firebase-config.js</code> sesuai README, langkah A5.</div>`;
+}
+function vMuat() {
+  const bad = ERR ? `<div class="note" role="alert">Penyimpanan tidak bisa dibuka (${esc(ERR)}). ${esc(MSG)}</div>` : "";
+  $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut" role="status">Menghubungkan…</p>${bad}
+  ${(SLOW || ERR) ? `<div class="card"><p>Terlalu lama? Periksa koneksi internet.</p><button data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
+}
+function vKode() {
+  $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut">Masukkan kode keluarga untuk mulai. Minta kodenya ke orang tua.</p>${note()}
+  <div class="card"><label for="ko"><b>Kode keluarga</b></label><br>
+  <input id="ko" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="contoh: jeruk-biru-meja-72" value="${esc(KODE_IN)}" data-enter="kodeMasuk" style="width:100%"><br>
+  <button data-act="kodeMasuk">Masuk</button></div>
+  <button class="g" data-act="keOrtu">Orang tua? Masuk atau buat keluarga baru</button>`;
+}
+function vOrtu() {
+  $.innerHTML = `<div class="top"><h1>Akun orang tua</h1><button class="g" data-act="keKode">Kembali</button></div><div id="am">${note()}</div>
+  <div class="card">
+  <label class="field"><b>Kode keluarga</b><input id="ko" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="kode untuk keluarga ini" value="${esc(KODE_IN)}"></label>
+  <label class="field"><b>Email</b><input id="em" type="email" autocomplete="username" autocapitalize="none"></label>
+  <label class="field"><b>Password</b><input id="pw" type="password" autocomplete="current-password" data-enter="ortuLogin"></label>
+  <button data-act="ortuLogin">Masuk</button><button class="g" data-act="ortuSignup">Buat keluarga baru</button>
+  <p class="mut"><small>Keluarga baru: pilih kode yang panjang dan sulit ditebak (minimal 10 karakter), lalu buat akun. Catat kodenya. Kode inilah yang dimasukkan di perangkat anak.</small></p></div>`;
+}
+function vPilih() {
+  const ids = Object.keys(KIDS).sort((a, b) => String(KIDS[a].name).localeCompare(String(KIDS[b].name)));
+  $.innerHTML = `<h1>Siapa yang latihan?</h1><p class="mut">Pilih namamu. Progres tersimpan otomatis.</p>
+  <div class="card">${ids.length ? ids.map(id => `<button class="kid" data-act="pilih" data-id="${id}">${esc(KIDS[id].name)}<br><small class="mut">Terakhir latihan: ${rel(KIDS[id].last)}</small></button>`).join("") : `<p class="mut">Belum ada profil. Tulis nama anak di bawah untuk memulai.</p>`}</div>
+  <div class="card"><h2>Tambah anak</h2><input id="nm" maxlength="20" placeholder="Nama panggilan" autocomplete="off" data-enter="addKid"><button data-act="addKid">Tambah</button><p id="msg" class="mut" role="status"></p></div>
+  ${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}
+  <p><button class="g" data-act="gantiKode"><small>Ganti kode keluarga</small></button></p>`;
+}
+function simList(s) { return Q.filter(q => (!s.src || String(q.s).indexOf(s.src) === 0) && (!s.tipe || (s.tipe === "isian") === !q.o)); }
+function vHome() {
+  const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
+  const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
+  const td = P.days[dayKey()], nToday = td ? td.n : 0;
+  $.innerHTML = `<div class="top"><div><h1>Halo, ${esc(P.name)}</h1><small class="mut">${nToday ? `Hari ini sudah ${nToday} soal dijawab.` : "Ayo mulai latihan hari ini."} · ${Q.length} soal</small></div>
+  <div class="right"><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small><button class="g" data-act="ganti">Ganti</button></div></div>
+  <p id="w" class="mut" role="status"></p>
+  <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
+  <div class="card"><h2>Simulasi ujian</h2>${SIMS.map((s, i) => { const c = simList(s).length; return `<p><b>${esc(s.nama)}</b><br><small class="mut">${Math.min(s.n, c) || s.n} soal · ${s.m} menit · ${esc(s.cat)}</small><br>${c ? `<button data-act="sim" data-i="${i}">Mulai</button>` : `<small class="mut">Belum ada soalnya. Orang tua bisa mengunggahnya di dashboard.</small>`}</p>`; }).join("")}</div>
+  <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
+  <div class="card"><h2>Perkembangan</h2>${rows}</div>`;
+}
+
+// ---------- latihan ----------
+function start(list, sm, t, label) {
+  if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
+  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now() }; clearInterval(tm);
+  if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
+  show();
+}
+A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
+A.sim = d => { const s = SIMS[+d.i]; start(shuf(simList(s)).slice(0, s.n), true, s.m * 60, s.nama); };
+A.ulang = () => start(shuf(Q.filter(q => P.q[q.id] && P.q[q.id].last === 0)), false, 0, "Ulangi soal salah");
+A.goHome = () => { clearInterval(tm); Z = null; scr = "home"; flush(); render(true); };
+function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 60), s = Z.t % 60; e.textContent = "⏱ " + m + ":" + String(s).padStart(2, "0"); } }
+function show() {
+  const q = Z.list[Z.i], a = Z.ans[Z.i], fb = !Z.sm && a !== undefined;
+  $.innerHTML = `<div class="top"><button class="g" data-act="goHome">← Keluar</button><b>${Z.i + 1}/${Z.list.length}</b>${Z.sm ? `<b id="tm"></b>` : ""}</div>
+  <div class="card"><small class="mut">${esc(q.t)} · ${L[q.l]} · ${esc(q.s)}</small><p class="q">${q.q}</p>
+  ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}">${"ABCD"[k]}. ${o}</button>`; }).join("")}
+  ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>`}${fb ? `<div class="exp" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."}</b><br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
+  <button ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
+  upd();
+  const inp = $id("in"); if (inp && !inp.disabled && a === undefined) inp.focus();
+}
+A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k)); show(); };
+A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v)); show(); };
+A.nxt = () => { if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
+function fin() {
+  if (Z.done) return; Z.done = true; clearInterval(tm);
+  const AL = Z.list;
+  if (Z.sm) AL.forEach((q, i) => answer(q, cek(q, Z.ans[i])));
+  else AL.forEach((q, i) => { if (Z.ans[i] === undefined) answer(q, false); });
+  const w = AL.filter((q, i) => !cek(q, Z.ans[i])), n = AL.length - w.length, by = {};
+  AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
+  logSession([Date.now(), Z.label, AL.length, n, Math.round((Date.now() - Z.t0) / 1000)]);
+  flush();
+  $.innerHTML = `<h1>Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
+  <div class="card">${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
+  ${w.length ? `<h2>Pembahasan soal yang salah</h2>` + w.map(q => `<div class="card"><small class="mut">${esc(q.t)}</small><p class="q">${q.q}</p>${q.g ? `<div class="fig">${q.g}</div>` : ""}<div class="exp">Jawaban: ${q.o ? q.o[q.a] : esc(q.a)}<br>${q.p}</div></div>`).join("") : ""}
+  <button data-act="goHome">Kembali ke beranda</button>`;
+}
+
+// ---------- dashboard orang tua ----------
+function streak(days) { let n = 0, t = Date.now(); if (!(days[dayKey(t)] || {}).n) t -= 864e5; while ((days[dayKey(t)] || {}).n) { n++; t -= 864e5; } return n; }
+function vDash() {
+  if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
+  const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
+  $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small></div>
+  ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
+  ${bankCard()}`;
+}
+function bankCard() {
+  return `<div class="card"><h2>Soal tambahan</h2>
+  <p class="mut">Soal yang tidak boleh ada di repositori publik, misalnya soal IOB. Tersimpan di Firestore dan hanya terbaca oleh perangkat yang memasukkan kode keluarga.</p>
+  ${BANKS.length ? BANKS.map(b => `<div class="ses"><span>${esc(b.judul)} · ${b.items.length} soal</span><span>${CONFIRMB === b.id ? `<button class="d" data-act="bankDel" data-id="${esc(b.id)}">Ya, hapus</button><button class="g" data-act="bankNo">Batal</button>` : `<button class="d" data-act="bankAsk" data-id="${esc(b.id)}">Hapus</button>`}</span></div>`).join("") : `<p class="mut">Belum ada soal tambahan.</p>`}
+  <div class="hd">Unggah file soal (.json)</div>
+  <input id="fb" type="file" accept=".json,application/json" multiple><br><button data-act="upBank">Unggah</button>
+  <p class="mut" role="status">${esc(MSGB)}</p></div>`;
+}
+function kidCard(id, k) {
+  const q = k.q || {}, days = k.days || {}, log = k.log || [];
+  const tops = T.map(t => { let b = 0, n = 0; Object.keys(q).forEach(qid => { const x = QB[qid]; if (x && x.t === t) { b += q[qid].b; n += q[qid].b + q[qid].s; } }); return { t: t, b: b, n: n, p: n ? Math.round(b / n * 100) : 0 }; }).filter(x => x.n).sort((a, b) => a.p - b.p);
+  let tb = 0, tn = 0; tops.forEach(x => { tb += x.b; tn += x.n; });
+  const acc = tn ? Math.round(tb / tn * 100) : null;
+  const wrong = Object.keys(q).filter(i => QB[i] && q[i].last === 0).length;
+  const weak = tops.filter(x => x.n >= 3 && x.p < 60).slice(0, 2);
+  const w = []; for (let i = 6; i >= 0; i--) { const t = Date.now() - i * 864e5, d = days[dayKey(t)]; w.push({ t: t, n: d ? d.n : 0 }); }
+  const mx = Math.max(1, ...w.map(x => x.n)), wtot = w.reduce((s, x) => s + x.n, 0);
+  const lbl = w.map(x => HARI[new Date(x.t).getDay()] + " " + x.n).join(", ");
+  return `<div class="card"><h2>${esc(k.name)}</h2><small class="mut">Terakhir latihan: ${rel(k.last)}</small>
+  <div class="stats"><div class="stat"><b>${tn}</b><small>soal dijawab</small></div><div class="stat"><b>${acc === null ? "–" : acc + "%"}</b><small>jawaban benar</small></div><div class="stat"><b>${streak(days)}</b><small>hari berturut-turut</small></div><div class="stat"><b>${wrong}</b><small>soal perlu diulang</small></div></div>
+  <p>${!tn ? "Belum ada data latihan." : weak.length ? "Perlu latihan: " + weak.map(x => esc(x.t) + " (" + x.p + "%)").join(", ") + "." : "Belum ada topik yang lemah."}</p>
+  <div class="hd">7 hari terakhir · ${wtot} soal</div>
+  <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
+  ${tops.length ? `<div class="hd">Per topik · terlemah di atas</div>${tops.map(x => `<div class="row"><span>${esc(x.t)}</span><div class="bar"><i class="${x.p >= 75 ? "" : x.p >= 50 ? "w" : "b"}" style="width:${x.p}%"></i></div><small>${x.p}% · ${x.n}</small></div>`).join("")}` : ""}
+  ${log.length ? `<div class="hd">Sesi terakhir</div>${log.slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l[1])}</span><span>${l[3]}/${l[2]} · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`).join("")}` : ""}
+  <div style="margin-top:14px">${CONFIRM === id ? `<small>Hapus semua data ${esc(k.name)}? Ini tidak bisa dibatalkan.</small><br><button class="d" data-act="delKid" data-id="${id}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${id}">Hapus data anak</button>`}</div></div>`;
+}
+
+boot();

@@ -1,0 +1,5 @@
+.DS_Store
+# Soal berlisensi pihak lain jangan pernah ikut ke repositori publik
+soal-iob*/
+*.iob.json
+iob-*.json

@@ -1,0 +1,77 @@
+# Latihan Matematika (versi keluarga)
+
+Aplikasi latihan soal matematika berbahasa Indonesia untuk persiapan OSN dan olimpiade. Berjalan sebagai situs statis di GitHub Pages, dengan Firebase untuk menyimpan progres.
+
+- **Anak** membuka alamat situs, memasukkan **kode keluarga** sekali, memilih profilnya, lalu berlatih. Tidak perlu akun.
+- **Orang tua** masuk dengan email dan password, lalu melihat dashboard progres semua anak dari perangkat mana pun.
+- **Soal IOB** tidak ada di repositori. Soal itu diunggah orang tua ke Firestore lewat dashboard, dan hanya terbaca oleh perangkat yang tahu kode keluarga.
+
+## Cara kerja keamanan (singkat)
+
+- Kode keluarga tidak pernah dikirim ke server. Aplikasi mengubahnya menjadi hash SHA-256, dan hash itulah alamat data keluarga di Firestore. Daftar keluarga tidak bisa dibaca siapa pun, jadi orang yang tidak tahu kode tidak bisa menemukan datanya.
+- Perangkat anak masuk secara anonim: boleh membaca soal dan menulis progres, tidak boleh menghapus data atau mengubah soal.
+- Hanya akun email pemilik keluarga yang boleh menghapus data anak dan mengunggah soal.
+- Karena kode keluarga adalah kuncinya, **pilih kode yang panjang dan sulit ditebak**, minimal 10 karakter. Contoh: tiga kata acak dan angka, seperti `jeruk-biru-meja-72`. Jangan pakai nama anak atau tanggal lahir.
+
+## A. Menyiapkan Firebase (sekitar 15 menit, sekali saja)
+
+1. Buka <https://console.firebase.google.com>, masuk dengan akun Google, pilih **Add project**, beri nama (misalnya `matematika-keluarga`). Google Analytics boleh dimatikan.
+2. Menu **Build > Authentication > Get started**. Di tab **Sign-in method**, aktifkan dua metode:
+   - **Email/Password**
+   - **Anonymous**
+3. Menu **Build > Firestore Database > Create database**. Pilih mode **production**, lokasi `asia-southeast2 (Jakarta)` atau yang terdekat.
+4. Di Firestore, buka tab **Rules**. Hapus isinya, tempel seluruh isi file `firestore.rules` dari proyek ini, lalu klik **Publish**.
+5. Buka **Project settings** (ikon roda gigi) > **General** > bagian **Your apps** > pilih ikon web `</>`. Beri nama aplikasi, tidak perlu centang Hosting, lalu **Register app**. Salin nilai `apiKey`, `authDomain`, `projectId`, dan `appId` dari `firebaseConfig` yang tampil, lalu isi ke file `js/firebase-config.js`. Nilai ini boleh ada di repositori publik; keamanan data dijaga oleh aturan di langkah 4.
+6. Hanya jika nanti muncul error domain tidak diizinkan: di **Authentication > Settings > Authorized domains**, tambahkan `NAMAKAMU.github.io`.
+
+## B. Menayangkan di GitHub Pages
+
+1. Buat repositori baru di GitHub, misalnya `matematika-keluarga`. Untuk akun gratis, repositori harus **Public** agar bisa memakai Pages. Itu aman karena tidak ada soal IOB atau data anak di dalamnya.
+2. Unggah semua file proyek ini ke repositori (isi folder ini, bukan folder `soal-iob-untuk-diunggah`). Pastikan `js/firebase-config.js` sudah terisi.
+3. Di repositori: **Settings > Pages > Build and deployment > Source: Deploy from a branch**, pilih branch `main` dan folder `/ (root)`, lalu **Save**.
+4. Tunggu satu sampai dua menit. Alamat situs: `https://NAMAKAMU.github.io/matematika-keluarga/`.
+
+## C. Pertama kali dipakai
+
+1. Di HP orang tua, buka alamat situs. Pilih **Orang tua? Masuk atau buat keluarga baru**. Isi kode keluarga (yang kamu karang), email, dan password, lalu tekan **Buat keluarga baru**. Catat kode keluarga di tempat aman.
+2. Buka **Dashboard orang tua**. Di bagian **Soal tambahan**, unggah file soal IOB (`iob-prelim-1.json`, `iob-prelim-2.json`, dan seterusnya).
+3. Di tablet anak, buka alamat situs yang sama, masukkan kode keluarga, lalu tambahkan nama anak. Setelah itu tablet langsung masuk ke profilnya.
+4. Tambahkan alamat situs ke layar utama tablet (menu browser, **Tambahkan ke layar utama**) supaya mudah dibuka.
+
+## D. Menambah soal
+
+Soal tambahan adalah file `.json` dengan bentuk ini:
+
+```json
+{
+  "nama": "iob-final",
+  "judul": "IOB Final",
+  "items": [
+    { "id": 301, "t": "Bilangan", "l": 2, "s": "IOB Final",
+      "q": "Teks soal ...", "o": ["A", "B", "C", "D"], "a": 1,
+      "p": "Pembahasan ..." },
+    { "id": 302, "t": "Geometri", "l": 3, "s": "IOB Final",
+      "q": "Soal isian ...", "a": "40", "p": "Pembahasan ..." }
+  ]
+}
+```
+
+- `nama`: huruf kecil, angka, dan tanda minus. File dengan `nama` yang sama akan menggantikan yang lama.
+- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
+- `t` topik, `l` tingkat (1 mudah, 2 sedang, 3 sulit), `s` sumber. Sumber yang diawali `IOB` otomatis masuk ke simulasi **IOB Kelas 4**.
+- Pilihan ganda: `o` berisi pilihan dan `a` adalah nomor jawaban benar, mulai dari 0. Isian singkat: tanpa `o`, dan `a` berupa teks.
+- `g` (opsional) berisi gambar dalam format SVG.
+
+Soal buatan sendiri yang boleh publik bisa ditambahkan ke `js/soal-publik.js`. Soal milik pihak lain sebaiknya hanya lewat unggahan di atas.
+
+## E. Pengaturan simulasi
+
+Jumlah soal dan waktu tiap simulasi ada di daftar `SIMS` di bagian atas `js/app.js`. Ubah sesuai panduan resmi tiap lomba. Angka OSN-K dan IOB di sana masih perkiraan.
+
+## F. Catatan
+
+- Biaya: untuk pemakaian keluarga, Firebase (paket gratis Spark) dan GitHub Pages gratis.
+- Aplikasi menyimpan data di perangkat bila sinyal hilang, lalu mengirimnya otomatis saat online lagi.
+- Jika kode keluarga hilang, data lama tidak bisa dibuka lagi. Simpan kodenya.
+- Aturan Firestore dan alur aplikasi diuji dengan backend tiruan, belum dengan emulator Firebase. Setelah setup, cek cepat: (1) tablet anak tidak menampilkan tombol dashboard, (2) kode yang salah ditolak, (3) progres anak muncul di dashboard orang tua.
+- Jika tulisan di tablet tampak lambat saat pertama dibuka, itu normal: font dan Firebase dimuat dari internet.
