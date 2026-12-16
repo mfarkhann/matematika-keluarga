@@ -206,6 +206,15 @@ async function ortuAuth(mode) {
 A.ortuLogin = () => ortuAuth("login");
 A.ortuSignup = () => ortuAuth("signup");
 A.pilih = d => pilih(d.id);
+A.tes = async () => {
+  const els = ["tesw", "tesd"].map($id).filter(Boolean); const put = t => els.forEach(e => { e.textContent = t; });
+  put("Menguji koneksi ke server…");
+  const t0 = Date.now();
+  try {
+    await Promise.race([B.pingServer(FID), new Promise((_, rej) => setTimeout(() => rej({ code: "timeout", message: "tidak ada jawaban dalam 15 detik" }), 15000))]);
+    put("Server terjangkau (" + (Date.now() - t0) + " ms). Koneksi baik.");
+  } catch (e) { put("Gagal: " + ((e && e.code) || "?") + " – " + ((e && e.message) || "").slice(0, 160)); }
+};
 A.ganti = async () => { await flush(); CUR = null; P = null; DQ.clear(); DD.clear(); LOGD = false; ls.del("mat.anak"); sync(""); scr = "pilih"; render(true); };
 A.gantiKode = async () => {
   await flush(); unsub(); ls.del("mat.kode"); ls.del("mat.anak");
@@ -312,6 +321,7 @@ function vHome() {
   $.innerHTML = `<div class="top"><div><h1>Halo, ${esc(P.name)}</h1><small class="mut">${nToday ? `Hari ini sudah ${nToday} soal dijawab.` : "Ayo mulai latihan hari ini."} · ${Q.length} soal · ID ${esc(FID.slice(0, 5))}</small></div>
   <div class="right"><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small><button class="g" data-act="ganti">Ganti</button></div></div>
   <p id="w" class="mut" role="status"></p>
+  <p><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesw" class="mut" role="status"></small></p>
   <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
   <div class="card"><h2>Simulasi ujian</h2>${SIMS.map((s, i) => { const c = simList(s).length; return `<p><b>${esc(s.nama)}</b><br><small class="mut">${Math.min(s.n, c) || s.n} soal · ${s.m} menit · ${esc(s.cat)}</small><br>${c ? `<button data-act="sim" data-i="${i}">Mulai</button>` : `<small class="mut">Belum ada soalnya. Orang tua bisa mengunggahnya di dashboard.</small>`}</p>`; }).join("")}</div>
   <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
@@ -364,7 +374,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat)</small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat)</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }

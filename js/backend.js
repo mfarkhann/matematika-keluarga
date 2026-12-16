@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, getDoc, setDoc, deleteDoc, collection, onSnapshot
+  doc, getDoc, getDocFromServer, setDoc, deleteDoc, collection, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -64,3 +64,6 @@ export const deleteKid = (fid, id) => deleteDoc(doc(db, "families", fid, "kids",
 
 export const putBank = (fid, nama, obj) => setDoc(doc(db, "families", fid, "bank", nama), obj);
 export const delBank = (fid, nama) => deleteDoc(doc(db, "families", fid, "bank", nama));
+
+// Tes koneksi: memaksa membaca dari server (bukan dari salinan di HP) dan mengembalikan hasil atau kode galatnya.
+export const pingServer = fid => getDocFromServer(fam(fid)).then(() => "ok");
