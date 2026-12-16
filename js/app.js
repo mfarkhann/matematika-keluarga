@@ -332,6 +332,7 @@ function vHome() {
 function start(list, sm, t, label) {
   if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
   Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now() }; clearInterval(tm);
+  if (sm) { Z.rec = new Set(); Z.le = [Z.t0, label, list.length, 0, 0, "s", "m", 0, 0]; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
 }
@@ -352,22 +353,32 @@ function show() {
 }
 A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k)); show(); };
 A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v)); show(); };
-A.nxt = () => { if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
-// Keluar di tengah simulasi: soal yang sudah dijawab tetap dicatat, sesi ditandai belum selesai.
+A.nxt = () => { if (Z.sm) simSave(Z.i); if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
+// Simulasi: jawaban satu soal disimpan saat anak menekan Lanjut; catatan sesi diperbarui di tiap langkah.
+function simSave(i) {
+  if (!Z.sm || Z.rec.has(i)) return;
+  const q = Z.list[i]; answer(q, Z.ans[i] === undefined ? false : cek(q, Z.ans[i])); Z.rec.add(i);
+  simLog();
+}
+function simLog(st) {
+  const le = Z.le; le[3] = [...Z.rec].filter(i => Z.ans[i] !== undefined && cek(Z.list[i], Z.ans[i])).length; le[7] = Z.rec.size;
+  le[4] = Math.round((Date.now() - Z.t0) / 1000); if (st) { le[6] = st; le[8] = Date.now(); }
+  LOGD = true; sched();
+}
+// Keluar di tengah simulasi: jawaban yang sudah dipilih tetap dicatat, sesi ditandai "keluar".
 function finEarly() {
   Z.done = true;
-  let n = 0, m = 0;
-  Z.list.forEach((q, i) => { if (Z.ans[i] !== undefined) { const ok = cek(q, Z.ans[i]); answer(q, ok); m++; if (ok) n++; } });
-  logSession([Date.now(), Z.label, Z.list.length, n, Math.round((Date.now() - Z.t0) / 1000), "s", m]);
+  Z.ans.forEach((a, i) => { if (a !== undefined) simSave(i); });
+  simLog("k");
 }
 function fin() {
   if (Z.done) return; Z.done = true; clearInterval(tm);
   const AL = Z.list;
-  if (Z.sm) AL.forEach((q, i) => answer(q, cek(q, Z.ans[i])));
+  if (Z.sm) { AL.forEach((q, i) => simSave(i)); simLog(Z.t <= 0 ? "w" : "s"); }
   else AL.forEach((q, i) => { if (Z.ans[i] === undefined) answer(q, false); });
   const w = AL.filter((q, i) => !cek(q, Z.ans[i])), n = AL.length - w.length, by = {};
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
-  logSession([Date.now(), Z.label, AL.length, n, Math.round((Date.now() - Z.t0) / 1000), Z.sm ? "s" : "l"]);
+  if (!Z.sm) logSession([Date.now(), Z.label, AL.length, n, Math.round((Date.now() - Z.t0) / 1000), "l"]);
   flush();
   $.innerHTML = `<h1>Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
   <div class="card">${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
@@ -396,10 +407,14 @@ function bankCard() {
 function isSimLog(l) { return l[5] === "s" || (l[5] === undefined && SIMS.some(s => s.nama === l[1])); }
 function simBlock(log) {
   const ss = log.filter(isSimLog); if (!ss.length) return "";
-  const done = ss.filter(l => l[6] === undefined), avg = done.length ? Math.round(done.reduce((a, l) => a + l[3] / l[2] * 100, 0) / done.length) : null;
+  const ST = { m: "belum selesai (aplikasi ditutup atau masih berjalan)", k: "keluar sebelum selesai", w: "waktu habis" };
+  const stOf = l => typeof l[6] === "number" ? "k" : l[6] === undefined ? "s" : l[6];
+  const done = ss.filter(l => stOf(l) === "s" || stOf(l) === "w"), avg = done.length ? Math.round(done.reduce((a, l) => a + l[3] / l[2] * 100, 0) / done.length) : null;
+  const hm = t => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
   return `<div class="hd">Simulasi ujian · ${ss.length} sesi${avg === null ? "" : " · rata-rata " + avg + "%"}</div>` + ss.slice(-8).reverse().map(l => {
-    const part = l[6] !== undefined, p = Math.round(l[3] / l[2] * 100);
-    return `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l[1])}${part ? " <small class=\"mut\">(keluar sebelum selesai, " + l[6] + " soal dijawab)</small>" : ""}</span><span>${l[3]}/${l[2]} (${p}%) · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`;
+    const st = stOf(l), ans = typeof l[6] === "number" ? l[6] : l[7], p = Math.round(l[3] / l[2] * 100), end = l[8] ? "–" + hm(l[8]) : "";
+    const note = ST[st] ? ` <small class="mut">(${ST[st]}${st === "s" || st === "w" ? "" : ", " + (ans || 0) + " soal dijawab"})</small>` : "";
+    return `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} ${hm(l[0])}${end} · ${esc(l[1])}${note}</span><span>${l[3]}/${l[2]} (${p}%) · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`;
   }).join("");
 }
 function kidCard(id, k) {
