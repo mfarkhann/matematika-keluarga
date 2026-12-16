@@ -79,7 +79,7 @@ function applyA(p, id, ok, ts) {
   d.n++; if (ok) d.k++;
 }
 function answer(q, ok) { const ts = Date.now(); applyA(P, q.id, ok, ts); DQ.add(q.id); DD.add(dayKey(ts)); sched(); }
-function logSession(e) { P.log.push(e); P.log = P.log.slice(-30); LOGD = true; sched(); }
+function logSession(e) { P.log.push(e); P.log = P.log.slice(-60); LOGD = true; sched(); }
 function sync(s) { SYNC = s; const e = $id("sync"); if (e) e.textContent = s; }
 function sched() { clearTimeout(ft); ft = setTimeout(flush, 1200); sync("Belum tersimpan"); }
 async function flush() {
@@ -338,7 +338,7 @@ function start(list, sm, t, label) {
 A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
 A.sim = d => { const s = SIMS[+d.i]; start(shuf(simList(s)).slice(0, s.n), true, s.m * 60, s.nama); };
 A.ulang = () => start(shuf(Q.filter(q => P.q[q.id] && P.q[q.id].last === 0)), false, 0, "Ulangi soal salah");
-A.goHome = () => { clearInterval(tm); Z = null; scr = "home"; flush(); render(true); };
+A.goHome = () => { clearInterval(tm); if (Z && Z.sm && !Z.done && Z.ans.some(x => x !== undefined)) finEarly(); Z = null; scr = "home"; flush(); render(true); };
 function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 60), s = Z.t % 60; e.textContent = "⏱ " + m + ":" + String(s).padStart(2, "0"); } }
 function show() {
   const q = Z.list[Z.i], a = Z.ans[Z.i], fb = !Z.sm && a !== undefined;
@@ -353,6 +353,13 @@ function show() {
 A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k)); show(); };
 A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v)); show(); };
 A.nxt = () => { if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
+// Keluar di tengah simulasi: soal yang sudah dijawab tetap dicatat, sesi ditandai belum selesai.
+function finEarly() {
+  Z.done = true;
+  let n = 0, m = 0;
+  Z.list.forEach((q, i) => { if (Z.ans[i] !== undefined) { const ok = cek(q, Z.ans[i]); answer(q, ok); m++; if (ok) n++; } });
+  logSession([Date.now(), Z.label, Z.list.length, n, Math.round((Date.now() - Z.t0) / 1000), "s", m]);
+}
 function fin() {
   if (Z.done) return; Z.done = true; clearInterval(tm);
   const AL = Z.list;
@@ -360,7 +367,7 @@ function fin() {
   else AL.forEach((q, i) => { if (Z.ans[i] === undefined) answer(q, false); });
   const w = AL.filter((q, i) => !cek(q, Z.ans[i])), n = AL.length - w.length, by = {};
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
-  logSession([Date.now(), Z.label, AL.length, n, Math.round((Date.now() - Z.t0) / 1000)]);
+  logSession([Date.now(), Z.label, AL.length, n, Math.round((Date.now() - Z.t0) / 1000), Z.sm ? "s" : "l"]);
   flush();
   $.innerHTML = `<h1>Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
   <div class="card">${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
@@ -386,6 +393,15 @@ function bankCard() {
   <input id="fb" type="file" accept=".json,application/json" multiple><br><button data-act="upBank">Unggah</button>
   <p class="mut" role="status">${esc(MSGB)}</p></div>`;
 }
+function isSimLog(l) { return l[5] === "s" || (l[5] === undefined && SIMS.some(s => s.nama === l[1])); }
+function simBlock(log) {
+  const ss = log.filter(isSimLog); if (!ss.length) return "";
+  const done = ss.filter(l => l[6] === undefined), avg = done.length ? Math.round(done.reduce((a, l) => a + l[3] / l[2] * 100, 0) / done.length) : null;
+  return `<div class="hd">Simulasi ujian · ${ss.length} sesi${avg === null ? "" : " · rata-rata " + avg + "%"}</div>` + ss.slice(-8).reverse().map(l => {
+    const part = l[6] !== undefined, p = Math.round(l[3] / l[2] * 100);
+    return `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l[1])}${part ? " <small class=\"mut\">(keluar sebelum selesai, " + l[6] + " soal dijawab)</small>" : ""}</span><span>${l[3]}/${l[2]} (${p}%) · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`;
+  }).join("");
+}
 function kidCard(id, k) {
   const q = k.q || {}, days = k.days || {}, log = k.log || [];
   const tops = T.map(t => { let b = 0, n = 0; Object.keys(q).forEach(qid => { const x = QB[qid]; if (x && x.t === t) { b += q[qid].b; n += q[qid].b + q[qid].s; } }); return { t: t, b: b, n: n, p: n ? Math.round(b / n * 100) : 0 }; }).filter(x => x.n).sort((a, b) => a.p - b.p);
@@ -402,7 +418,8 @@ function kidCard(id, k) {
   <div class="hd">7 hari terakhir · ${wtot} soal</div>
   <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
   ${tops.length ? `<div class="hd">Per topik · terlemah di atas</div>${tops.map(x => `<div class="row"><span>${esc(x.t)}</span><div class="bar"><i class="${x.p >= 75 ? "" : x.p >= 50 ? "w" : "b"}" style="width:${x.p}%"></i></div><small>${x.p}% · ${x.n}</small></div>`).join("")}` : ""}
-  ${log.length ? `<div class="hd">Sesi terakhir</div>${log.slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l[1])}</span><span>${l[3]}/${l[2]} · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`).join("")}` : ""}
+  ${simBlock(log)}
+  ${log.filter(l => !isSimLog(l)).length ? `<div class="hd">Sesi latihan terakhir</div>${log.filter(l => !isSimLog(l)).slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l[1])}</span><span>${l[3]}/${l[2]} · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`).join("")}` : ""}
   <div style="margin-top:14px">${CONFIRM === id ? `<small>Hapus semua data ${esc(k.name)}? Ini tidak bisa dibatalkan.</small><br><button class="d" data-act="delKid" data-id="${id}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${id}">Hapus data anak</button>`}</div></div>`;
 }
 
