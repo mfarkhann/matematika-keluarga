@@ -392,7 +392,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216c</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
@@ -406,7 +406,7 @@ function bankCard() {
 }
 function isSimLog(l) { return l[5] === "s" || (l[5] === undefined && SIMS.some(s => s.nama === l[1])); }
 function simBlock(log) {
-  const ss = log.filter(isSimLog); if (!ss.length) return "";
+  const ss = log.filter(isSimLog); if (!ss.length) return `<div class="hd">Simulasi ujian</div><p class="mut">Belum ada simulasi. Sesi akan tercatat begitu anak menekan Mulai di bagian Simulasi ujian.</p>`;
   const ST = { m: "belum selesai (aplikasi ditutup atau masih berjalan)", k: "keluar sebelum selesai", w: "waktu habis" };
   const stOf = l => typeof l[6] === "number" ? "k" : l[6] === undefined ? "s" : l[6];
   const done = ss.filter(l => stOf(l) === "s" || stOf(l) === "w"), avg = done.length ? Math.round(done.reduce((a, l) => a + l[3] / l[2] * 100, 0) / done.length) : null;
