@@ -52,7 +52,7 @@ export const createFamily = fid =>
   setDoc(fam(fid), { ownerUid: auth.currentUser.uid, createdAt: Date.now() });
 
 const watch = (ref, cb, err) =>
-  onSnapshot(ref, s => cb(s.docs.map(d => ({ id: d.id, data: d.data() })), s.metadata.fromCache),
+  onSnapshot(ref, { includeMetadataChanges: true }, s => cb(s.docs.map(d => ({ id: d.id, data: d.data() })), s.metadata.fromCache),
     e => { if (err) err(e); });
 
 export const watchKids = (fid, cb, err) => watch(collection(db, "families", fid, "kids"), cb, err);
