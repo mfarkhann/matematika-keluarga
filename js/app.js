@@ -309,7 +309,7 @@ function vHome() {
   const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
   const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
   const td = P.days[dayKey()], nToday = td ? td.n : 0;
-  $.innerHTML = `<div class="top"><div><h1>Halo, ${esc(P.name)}</h1><small class="mut">${nToday ? `Hari ini sudah ${nToday} soal dijawab.` : "Ayo mulai latihan hari ini."} · ${Q.length} soal</small></div>
+  $.innerHTML = `<div class="top"><div><h1>Halo, ${esc(P.name)}</h1><small class="mut">${nToday ? `Hari ini sudah ${nToday} soal dijawab.` : "Ayo mulai latihan hari ini."} · ${Q.length} soal · ID ${esc(FID.slice(0, 5))}</small></div>
   <div class="right"><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small><button class="g" data-act="ganti">Ganti</button></div></div>
   <p id="w" class="mut" role="status"></p>
   <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
@@ -364,7 +364,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat)</small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
