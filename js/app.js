@@ -90,9 +90,10 @@ async function flush() {
   flushing = true; sync("Menyimpan…");
   const qs = [...DQ], ds = [...DD], lg = LOGD;
   DQ.clear(); DD.clear(); LOGD = false;
-  const patch = { last: P.last, q: {}, days: {} };
-  qs.forEach(id => { patch.q[id] = P.q[id]; });
-  ds.forEach(k => { patch.days[k] = P.days[k]; });
+  // Peta kosong jangan ikut dikirim: pada setDoc merge, peta kosong MENIMPA isi lama (q atau days jadi kosong).
+  const patch = { last: P.last };
+  if (qs.length) { patch.q = {}; qs.forEach(id => { patch.q[id] = P.q[id]; }); }
+  if (ds.length) { patch.days = {}; ds.forEach(k => { patch.days[k] = P.days[k]; }); }
   if (lg) patch.log = P.log;
   let failed = false;
   try { await B.saveKid(FID, CUR, patch); sync(OFFLINE ? "Tersimpan di perangkat" : "Tersimpan"); }
@@ -393,7 +394,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216d</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216e</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
