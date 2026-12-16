@@ -18,7 +18,9 @@ if (configured()) {
   auth = getAuth(app);
   // Cache offline: jawaban yang ditulis saat sinyal hilang dikirim otomatis begitu online lagi.
   db = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    // Beberapa jaringan, filter, atau HP berpengawasan memblokir koneksi streaming. Mode ini otomatis beralih ke long polling.
+    experimentalAutoDetectLongPolling: true
   });
   authReady = new Promise(resolve => {
     const off = onAuthStateChanged(auth, () => { off(); resolve(); });
