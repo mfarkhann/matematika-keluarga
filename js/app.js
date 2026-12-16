@@ -30,7 +30,7 @@ const ls = {
 };
 const dayKey = t => { const d = new Date(t == null ? Date.now() : t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const blank = name => ({ name: name, created: Date.now(), last: 0, q: {}, days: {}, log: [] });
-const norm = p => { p.q = p.q || {}; p.days = p.days || {}; p.log = p.log || []; return p; };
+const norm = p => { p.q = p.q || {}; p.days = p.days || {}; p.log = (p.log || []).filter(l => l && !Array.isArray(l)); return p; };
 const okId = id => /^[A-Za-z0-9_-]{1,60}$/.test(id);
 const normKode = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 const rel = ts => { if (!ts) return "belum pernah"; const d = Math.round((new Date(dayKey() + "T00:00:00") - new Date(dayKey(ts) + "T00:00:00")) / 864e5); return d <= 0 ? "hari ini" : d === 1 ? "kemarin" : d + " hari lalu"; };
@@ -98,6 +98,7 @@ async function flush() {
   try { await B.saveKid(FID, CUR, patch); sync(OFFLINE ? "Tersimpan di perangkat" : "Tersimpan"); }
   catch (e) {
     if (e && e.code === "permission-denied") { sync("Data anak ini tidak bisa disimpan"); }
+    else if (e && e.code === "invalid-argument") { sync("Gagal menyimpan: data ditolak (" + String(e.message || "").slice(0, 80) + ")"); }
     else { failed = true; qs.forEach(i => DQ.add(i)); ds.forEach(k => DD.add(k)); if (lg) LOGD = true; sync("Belum tersimpan, mencoba lagi"); }
   }
   flushing = false;
@@ -332,7 +333,7 @@ function vHome() {
 function start(list, sm, t, label) {
   if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
   Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now() }; clearInterval(tm);
-  if (sm) { Z.rec = new Set(); Z.le = [Z.t0, label, list.length, 0, 0, "s", "m", 0, 0]; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
+  if (sm) { Z.rec = new Set(); Z.le = { t: Z.t0, l: label, n: list.length, k: 0, s: 0, y: "s", st: "m", a: 0, e: 0 }; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
 }
@@ -361,8 +362,8 @@ function simSave(i) {
   simLog();
 }
 function simLog(st) {
-  const le = Z.le; le[3] = [...Z.rec].filter(i => Z.ans[i] !== undefined && cek(Z.list[i], Z.ans[i])).length; le[7] = Z.rec.size;
-  le[4] = Math.round((Date.now() - Z.t0) / 1000); if (st) { le[6] = st; le[8] = Date.now(); }
+  const le = Z.le; le.k = [...Z.rec].filter(i => Z.ans[i] !== undefined && cek(Z.list[i], Z.ans[i])).length; le.a = Z.rec.size;
+  le.s = Math.round((Date.now() - Z.t0) / 1000); if (st) { le.st = st; le.e = Date.now(); }
   LOGD = true; sched();
 }
 // Keluar di tengah simulasi: jawaban yang sudah dipilih tetap dicatat, sesi ditandai "keluar".
@@ -378,7 +379,7 @@ function fin() {
   else AL.forEach((q, i) => { if (Z.ans[i] === undefined) answer(q, false); });
   const w = AL.filter((q, i) => !cek(q, Z.ans[i])), n = AL.length - w.length, by = {};
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
-  if (!Z.sm) logSession([Date.now(), Z.label, AL.length, n, Math.round((Date.now() - Z.t0) / 1000), "l"]);
+  if (!Z.sm) logSession({ t: Date.now(), l: Z.label, n: AL.length, k: n, s: Math.round((Date.now() - Z.t0) / 1000), y: "l" });
   flush();
   $.innerHTML = `<h1>Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
   <div class="card">${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
@@ -392,7 +393,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216c</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216d</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
@@ -404,17 +405,16 @@ function bankCard() {
   <input id="fb" type="file" accept=".json,application/json" multiple><br><button data-act="upBank">Unggah</button>
   <p class="mut" role="status">${esc(MSGB)}</p></div>`;
 }
-function isSimLog(l) { return l[5] === "s" || (l[5] === undefined && SIMS.some(s => s.nama === l[1])); }
+function isSimLog(l) { return l && !Array.isArray(l) && l.y === "s"; }
 function simBlock(log) {
   const ss = log.filter(isSimLog); if (!ss.length) return `<div class="hd">Simulasi ujian</div><p class="mut">Belum ada simulasi. Sesi akan tercatat begitu anak menekan Mulai di bagian Simulasi ujian.</p>`;
   const ST = { m: "belum selesai (aplikasi ditutup atau masih berjalan)", k: "keluar sebelum selesai", w: "waktu habis" };
-  const stOf = l => typeof l[6] === "number" ? "k" : l[6] === undefined ? "s" : l[6];
-  const done = ss.filter(l => stOf(l) === "s" || stOf(l) === "w"), avg = done.length ? Math.round(done.reduce((a, l) => a + l[3] / l[2] * 100, 0) / done.length) : null;
+  const done = ss.filter(l => l.st === "s" || l.st === "w"), avg = done.length ? Math.round(done.reduce((a, l) => a + l.k / l.n * 100, 0) / done.length) : null;
   const hm = t => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
   return `<div class="hd">Simulasi ujian · ${ss.length} sesi${avg === null ? "" : " · rata-rata " + avg + "%"}</div>` + ss.slice(-8).reverse().map(l => {
-    const st = stOf(l), ans = typeof l[6] === "number" ? l[6] : l[7], p = Math.round(l[3] / l[2] * 100), end = l[8] ? "–" + hm(l[8]) : "";
-    const note = ST[st] ? ` <small class="mut">(${ST[st]}${st === "s" || st === "w" ? "" : ", " + (ans || 0) + " soal dijawab"})</small>` : "";
-    return `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} ${hm(l[0])}${end} · ${esc(l[1])}${note}</span><span>${l[3]}/${l[2]} (${p}%) · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`;
+    const p = Math.round(l.k / l.n * 100), end = l.e ? "–" + hm(l.e) : "";
+    const note = ST[l.st] ? ` <small class="mut">(${ST[l.st]}${l.st === "w" ? "" : ", " + (l.a || 0) + " soal dijawab"})</small>` : "";
+    return `<div class="ses"><span>${new Date(l.t).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} ${hm(l.t)}${end} · ${esc(l.l)}${note}</span><span>${l.k}/${l.n} (${p}%) · ${Math.max(1, Math.round(l.s / 60))} mnt</span></div>`;
   }).join("");
 }
 function kidCard(id, k) {
@@ -434,7 +434,7 @@ function kidCard(id, k) {
   <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
   ${tops.length ? `<div class="hd">Per topik · terlemah di atas</div>${tops.map(x => `<div class="row"><span>${esc(x.t)}</span><div class="bar"><i class="${x.p >= 75 ? "" : x.p >= 50 ? "w" : "b"}" style="width:${x.p}%"></i></div><small>${x.p}% · ${x.n}</small></div>`).join("")}` : ""}
   ${simBlock(log)}
-  ${log.filter(l => !isSimLog(l)).length ? `<div class="hd">Sesi latihan terakhir</div>${log.filter(l => !isSimLog(l)).slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l[0]).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l[1])}</span><span>${l[3]}/${l[2]} · ${Math.max(1, Math.round(l[4] / 60))} mnt</span></div>`).join("")}` : ""}
+  ${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).length ? `<div class="hd">Sesi latihan terakhir</div>${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l.t).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l.l)}</span><span>${l.k}/${l.n} · ${Math.max(1, Math.round(l.s / 60))} mnt</span></div>`).join("")}` : ""}
   <div style="margin-top:14px">${CONFIRM === id ? `<small>Hapus semua data ${esc(k.name)}? Ini tidak bisa dibatalkan.</small><br><button class="d" data-act="delKid" data-id="${id}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${id}">Hapus data anak</button>`}</div></div>`;
 }
 
