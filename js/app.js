@@ -1,5 +1,5 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js";
+import PUB from "./soal-publik.js?v=20261217a";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -7,8 +7,8 @@ const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
 // Sesuaikan dengan panduan resmi tiap lomba.
 const SIMS = [
-  { nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", cat: "Mengacu format 2025: 20 soal isian singkat, 60 menit" },
-  { nama: "OSN-K SD (pilihan ganda)", n: 15, m: 60, tipe: "pg", cat: "Perkiraan, cek panduan resmi lalu ubah angkanya" },
+  { nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", src: "OSN", cat: "Hanya soal OSN. Mengacu format 2025: 20 soal isian singkat, 60 menit" },
+  { nama: "OSN-K SD (pilihan ganda)", n: 15, m: 60, tipe: "pg", src: "OSN", cat: "Hanya soal OSN. Jumlah dan waktu masih perkiraan, cek panduan resmi" },
   { nama: "IOB Kelas 4 (campuran)", n: 20, m: 60, tipe: "", src: "IOB", cat: "Soal IOB. Waktu 60 menit hanya perkiraan, cek panduan IOB" },
   { nama: "IMC Level 2 (Intan Mutia)", n: 25, m: 45, tipe: "pg", src: "IMC", cat: "Soal IMC. Waktu 45 menit sesuai lembar soal. Level 2 tergolong mudah" },
   { nama: "JSO Level 2 (Junior Science Olympiad)", n: 30, m: 60, tipe: "pg", src: "JSO", cat: "Soal JSO. Waktu 60 menit sesuai lembar soal. Level 2 tergolong mudah" },
@@ -394,7 +394,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261216e</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261217a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
