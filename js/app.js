@@ -1,6 +1,6 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261219a";
-import { RENCANA, FASE, MULAI } from "./rencana-osn.js?v=20261219a";
+import PUB from "./soal-publik.js?v=20261219b";
+import { RENCANA, FASE, MULAI } from "./rencana-osn.js?v=20261219b";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -76,7 +76,7 @@ let UN = [];
 // ---------- data anak ----------
 function applyA(p, id, ok, ts) {
   const r = p.q[id] || (p.q[id] = { b: 0, s: 0 });
-  if (ok) r.b++; else r.s++;
+  if (ok) r.b++; else { r.s++; r.w = ts; }
   r.last = ok ? 1 : 0; p.last = ts;
   const k = dayKey(ts), d = p.days[k] || (p.days[k] = { n: 0, k: 0 });
   d.n++; if (ok) d.k++;
@@ -153,7 +153,7 @@ function subscribe() {
     BANKS = list.map(b => ({ id: b.id, judul: b.data.judul || b.id, items: Array.isArray(b.data.items) ? b.data.items : [] }))
       .sort((a, b) => String(a.judul).localeCompare(String(b.judul)));
     rebuild();
-    if (scr === "dash" || scr === "home") render(false);
+    if (scr === "dash" || scr === "home" || scr === "riwayat") render(false);
   }, () => { /* soal tambahan tidak wajib */ }));
   lambat();
 }
@@ -244,7 +244,7 @@ A.delKid = async d => {
   CONFIRM = null; render(true);
 };
 A.openDash = () => { if (!PARENT) return; scr = "dash"; render(true); };
-A.tutupDash = () => { CONFIRM = null; CONFIRMB = null; scr = CUR ? "home" : "pilih"; render(true); };
+A.tutupDash = () => { CONFIRM = null; CONFIRMB = null; RWK = null; scr = CUR ? "home" : "pilih"; render(true); };
 A.keluarAkun = async () => {
   await flush();
   try { await B.logout(); await B.signAnon(); } catch (e) { /* abaikan */ }
@@ -284,7 +284,7 @@ A.bankDel = async d => { try { await B.delBank(FID, d.id); } catch (e) { MSGB = 
 function typing() { const a = document.activeElement; return !!a && a.tagName === "INPUT"; }
 function render(force) {
   if (!force && (Z || typing())) return;
-  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash })[scr](); }
+  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, riwayat: vRiwayat })[scr](); }
   catch (e) {
     // Jangan diam-diam macet: tampilkan pesan galat dan jalan keluar.
     $.innerHTML = `<h1>Latihan Matematika</h1><div class="note" role="alert">Halaman tidak bisa ditampilkan (${esc((e && e.message) || e)}).</div>
@@ -477,7 +477,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
@@ -515,12 +515,14 @@ function kidCard(id, k) {
   let tb = 0, tn = 0; tops.forEach(x => { tb += x.b; tn += x.n; });
   const acc = tn ? Math.round(tb / tn * 100) : null;
   const wrong = Object.keys(q).filter(i => QB[i] && q[i].last === 0).length;
+  const ps = pernahSalah(q).filter(i => QB[i]).length;
   const weak = tops.filter(x => x.n >= 3 && x.p < 60).slice(0, 2);
   const w = []; for (let i = 6; i >= 0; i--) { const t = Date.now() - i * 864e5, d = days[dayKey(t)]; w.push({ t: t, n: d ? d.n : 0 }); }
   const mx = Math.max(1, ...w.map(x => x.n)), wtot = w.reduce((s, x) => s + x.n, 0);
   const lbl = w.map(x => HARI[new Date(x.t).getDay()] + " " + x.n).join(", ");
   return `<div class="card"><h2>${esc(k.name)}</h2><small class="mut">Terakhir latihan: ${rel(k.last)}</small>
   <div class="stats"><div class="stat"><b>${tn}</b><small>soal dijawab</small></div><div class="stat"><b>${acc === null ? "–" : acc + "%"}</b><small>jawaban benar</small></div><div class="stat"><b>${streak(days)}</b><small>hari berturut-turut</small></div><div class="stat"><b>${wrong}</b><small>soal perlu diulang</small></div></div>
+  ${ps ? `<p><button class="g" data-act="rwBuka" data-id="${id}">Riwayat soal yang pernah salah (${ps})</button></p>` : ""}
   <p>${!tn ? "Belum ada data latihan." : weak.length ? "Perlu latihan: " + weak.map(x => esc(x.t) + " (" + x.p + "%)").join(", ") + "." : "Belum ada topik yang lemah."}</p>
   <div class="hd">7 hari terakhir · ${wtot} soal</div>
   <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
@@ -528,6 +530,56 @@ function kidCard(id, k) {
   ${simBlock(log)}
   ${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).length ? `<div class="hd">Sesi latihan terakhir</div>${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l.t).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l.l)}</span><span>${l.k}/${l.n} · ${Math.max(1, Math.round(l.s / 60))} mnt</span></div>`).join("")}` : ""}
   <div style="margin-top:14px">${CONFIRM === id ? `<small>Hapus semua data ${esc(k.name)}? Ini tidak bisa dibatalkan.</small><br><button class="d" data-act="delKid" data-id="${id}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${id}">Hapus data anak</button>`}</div></div>`;
+}
+
+// ---------- riwayat soal yang pernah salah (dashboard orang tua) ----------
+// "Pernah salah" = pernah dijawab salah minimal sekali (s > 0), termasuk yang sekarang sudah benar.
+// Tanggal salah terakhir (w) baru dicatat sejak versi 20261219b; data lama tidak punya tanggal.
+let RWK = null, RWN = 20, RWF = { k: "", t: "", u: "banyak" }, RWO = new Set();
+const pernahSalah = q => Object.keys(q || {}).filter(i => q[i] && q[i].s > 0);
+const sdhBenar = r => r.last === 1 || (r.last === undefined && r.b > 0);
+const tglSalah = t => t ? new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "";
+A.rwBuka = d => { if (!PARENT || !KIDS[d.id]) return; RWK = d.id; RWN = 20; RWO = new Set(); scr = "riwayat"; render(true); window.scrollTo(0, 0); };
+A.rwTutup = () => { RWK = null; scr = "dash"; render(true); };
+A.rwLagi = () => { RWN += 20; render(true); };
+document.addEventListener("change", e => {
+  const t = e.target; if (!t || scr !== "riwayat") return;
+  const f = { rwk: "k", rwt: "t", rwu: "u" }[t.id]; if (!f) return;
+  RWF[f] = t.value; RWN = 20; render(true);
+});
+// Pembahasan yang sedang dibuka tetap terbuka saat data diperbarui otomatis.
+document.addEventListener("toggle", e => {
+  const t = e.target; if (!t || !t.dataset || !t.dataset.rw) return;
+  if (t.open) RWO.add(t.dataset.rw); else RWO.delete(t.dataset.rw);
+}, true);
+function vRiwayat() {
+  const k = RWK && KIDS[RWK];
+  if (!PARENT || !k) { RWK = null; scr = PARENT ? "dash" : (CUR ? "home" : "pilih"); return render(true); }
+  const q = k.q || {}, ids = pernahSalah(q);
+  const ada = ids.filter(i => QB[i]), hilang = ids.length - ada.length;
+  const nBenar = ada.filter(i => sdhBenar(q[i])).length, nSalah = ada.length - nBenar;
+  const tops = [...new Set(ada.map(i => QB[i].t))].sort();
+  if (RWF.t && !tops.includes(RWF.t)) RWF.t = "";
+  let list = ada.filter(i => (!RWF.t || QB[i].t === RWF.t) && (!RWF.k || (RWF.k === "benar") === sdhBenar(q[i])));
+  const byBanyak = (a, b) => q[b].s - q[a].s || (q[b].w || 0) - (q[a].w || 0) || +a - +b;
+  list.sort(RWF.u === "baru" ? (a, b) => (q[b].w || 0) - (q[a].w || 0) || byBanyak(a, b) : RWF.u === "topik" ? (a, b) => String(QB[a].t).localeCompare(String(QB[b].t)) || byBanyak(a, b) : byBanyak);
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  const item = i => {
+    const x = QB[i], r = q[i], ok = sdhBenar(r), w = tglSalah(r.w);
+    return `<div class="card rw"><small class="mut">${esc(x.t)} · ${L[x.l] || ""} · ${esc(x.s)}</small>
+    <p class="rwst"><span class="tag ${ok ? "ok" : "bad"}">${ok ? "Sekarang sudah benar" : "Masih salah"}</span> <small>Salah ${r.s}× · benar ${r.b || 0}×${w ? " · terakhir salah " + w : ""}</small></p>
+    <p class="q">${x.q}</p>${x.g ? `<div class="fig">${x.g}</div>` : ""}
+    <details data-rw="${esc(i)}" ${RWO.has(String(i)) ? "open" : ""}><summary>Jawaban dan pembahasan</summary><div class="exp">Jawaban: ${x.o ? "ABCD"[x.a] + ". " + x.o[x.a] : esc(x.a)}<br>${x.p}</div></details></div>`;
+  };
+  $.innerHTML = `<div class="top"><div><h1>Soal yang pernah salah</h1><small class="mut">${esc(k.name)} · termasuk yang sekarang sudah benar</small></div><div class="right"><button class="g" data-act="rwTutup">Kembali</button></div></div>
+  <div class="stats"><div class="stat"><b>${ada.length}</b><small>pernah salah</small></div><div class="stat"><b>${nSalah}</b><small>masih salah</small></div><div class="stat"><b>${nBenar}</b><small>sekarang sudah benar</small></div></div>
+  ${ada.length ? `<div class="card"><label class="field"><b>Tampilkan</b><select id="rwk">${opt("", "Semua", RWF.k)}${opt("salah", "Masih salah", RWF.k)}${opt("benar", "Sekarang sudah benar", RWF.k)}</select></label>
+  <label class="field"><b>Topik</b><select id="rwt">${opt("", "Semua topik", RWF.t)}${tops.map(t => opt(t, t, RWF.t)).join("")}</select></label>
+  <label class="field"><b>Urutkan</b><select id="rwu">${opt("banyak", "Paling sering salah", RWF.u)}${opt("baru", "Terakhir salah", RWF.u)}${opt("topik", "Topik", RWF.u)}</select></label></div>` : ""}
+  <p class="mut"><small>Tanggal salah terakhir baru dicatat mulai versi 20261219b, jadi soal yang salahnya sebelum itu tampil tanpa tanggal.${hilang ? " " + hilang + " soal tidak ditampilkan karena file soalnya sudah dihapus." : ""}</small></p>
+  ${!ada.length ? `<div class="card"><p class="mut">Belum ada soal yang pernah dijawab salah.</p></div>` : !list.length ? `<div class="card"><p class="mut">Tidak ada soal untuk pilihan ini.</p></div>` : list.slice(0, RWN).map(item).join("")}
+  ${list.length > RWN ? `<p class="mut"><small>Menampilkan ${RWN} dari ${list.length} soal.</small></p><button class="g" data-act="rwLagi">Tampilkan 20 lagi</button>` : ""}
+  <p><button class="g" data-act="rwTutup">Kembali ke dashboard</button></p>`;
 }
 
 boot();

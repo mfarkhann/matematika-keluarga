@@ -70,6 +70,8 @@ Jumlah soal dan waktu tiap simulasi ada di daftar `SIMS` di bagian atas `js/app.
 
 Di atas daftar simulasi ada pilihan **Hanya soal yang belum dijawab benar**. Bila dicentang, simulasi hanya mengambil soal yang belum pernah dijawab atau jawaban terakhirnya salah. Kalau semua soal simulasi itu sudah dijawab benar, tombol Mulai diganti pesan bahwa semuanya sudah benar. Pilihan ini tersimpan di perangkat masing-masing.
 
+Di **Dashboard orang tua**, kartu tiap anak punya tombol **Riwayat soal yang pernah salah**. Isinya semua soal yang pernah dijawab salah minimal sekali, termasuk yang sekarang sudah benar: berapa kali salah dan benar, status sekarang, tanggal salah terakhir, serta jawaban dan pembahasannya. Bisa disaring (masih salah atau sudah benar, per topik) dan diurutkan (paling sering salah, terakhir salah, topik). Tanggal salah terakhir baru dicatat mulai versi 20261219b.
+
 ## F. Rencana belajar OSN
 
 Beranda anak menampilkan kartu **Latihan minggu ini** dari rencana belajar OSN 2027 (36 minggu, mulai 21 Desember 2026). Kartu itu menyebut materi dan latihan minggu itu, tombol latihan berisi soal yang cocok dengan materinya, dan tombol simulasi pada minggu yang memintanya. Anak bisa melihat minggu sebelumnya dan berikutnya.
