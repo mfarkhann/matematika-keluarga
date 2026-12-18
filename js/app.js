@@ -1,5 +1,6 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261218a";
+import PUB from "./soal-publik.js?v=20261218b";
+import { RENCANA, FASE, MULAI } from "./rencana-osn.js?v=20261218b";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -7,8 +8,8 @@ const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
 // Sesuaikan dengan panduan resmi tiap lomba.
 const SIMS = [
-  { nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", src: "OSN", cat: "Hanya soal OSN. Mengacu format 2025: 20 soal isian singkat, 60 menit" },
-  { nama: "OSN-K SD (pilihan ganda)", n: 15, m: 60, tipe: "pg", src: "OSN", cat: "Hanya soal OSN. Jumlah dan waktu masih perkiraan, cek panduan resmi" },
+  { nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", src: "OSN", cat: "Hanya soal OSN. Format 2026: 20 soal isian singkat, 60 menit" },
+  { nama: "OSN-K SD (pilihan ganda)", n: 30, m: 60, tipe: "pg", src: "OSN", cat: "Hanya soal OSN. Format 2026: 30 soal pilihan ganda, 60 menit" },
   { nama: "IOB Kelas 4 (campuran)", n: 20, m: 60, tipe: "", src: "IOB", cat: "Soal IOB. Waktu 60 menit hanya perkiraan, cek panduan IOB" },
   { nama: "IMC Level 2 (Intan Mutia)", n: 25, m: 45, tipe: "pg", src: "IMC", cat: "Soal IMC. Waktu 45 menit sesuai lembar soal. Level 2 tergolong mudah" },
   { nama: "JSO Level 2 (Junior Science Olympiad)", n: 30, m: 60, tipe: "pg", src: "JSO", cat: "Soal JSO. Waktu 60 menit sesuai lembar soal. Level 2 tergolong mudah" },
@@ -332,6 +333,59 @@ function simRow(s, i) {
 document.addEventListener("change", e => {
   if (e.target && e.target.id === "simb") { SIMB = e.target.checked; ls.set("mat.simBelum", SIMB ? "1" : "0"); if (scr === "home" && !Z) render(true); }
 });
+// ---------- rencana OSN ----------
+// Minggu ke berapa hari ini di rencana (bisa < 1 sebelum mulai, atau > 36 setelah selesai).
+let RW = 0; // minggu yang sedang dilihat di beranda; 0 = minggu ini
+const tglPendek = d => d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+function rnAwal(i) { const d = new Date(MULAI + "T00:00:00"); d.setDate(d.getDate() + 7 * (i - 1)); return d; }
+function rnNow() { return Math.floor(Math.round((new Date(dayKey() + "T00:00:00") - new Date(MULAI + "T00:00:00")) / 864e5) / 7) + 1; }
+function rnTanggal(i) { const a = rnAwal(i), b = rnAwal(i); b.setDate(b.getDate() + 6); return tglPendek(a) + " – " + tglPendek(b); }
+// Topik terlemah: akurasi terendah di antara topik yang sudah dijawab minimal 5 kali.
+function topikLemah() {
+  return T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); return { t: t, n: n, p: n ? b / n : 0 }; })
+    .filter(x => x.n >= 5).sort((a, b) => a.p - b.p);
+}
+function rnTopik(w) {
+  if (!w.lemah) return { t: w.t || [], lemah: "" };
+  const x = topikLemah()[w.lemah - 1];
+  return x ? { t: [x.t], lemah: x.t } : { t: T.slice(), lemah: "" };
+}
+const teksSoal = q => String(q.q || "").replace(/<[^>]*>/g, " ").toLowerCase();
+// Soal yang cocok dengan materi minggu itu: per topik, lalu disaring tingkat dan kata kunci bila soalnya cukup.
+function rnList(w) {
+  let out = [];
+  rnTopik(w).t.forEach(tp => {
+    let base = Q.filter(q => q.t === tp && (!w.y || (w.y === "isian") === !q.o));
+    if (w.l) { const f = base.filter(q => w.l.includes(q.l)); if (f.length >= 3) base = f; }
+    const kw = w.k && w.k[tp];
+    if (kw) { const f = base.filter(q => { const s = teksSoal(q); return kw.some(k => s.indexOf(k) >= 0); }); if (f.length >= 3) base = f; }
+    out = out.concat(base);
+  });
+  return out;
+}
+// Soal yang belum benar didahulukan, lalu diurutkan dari yang mudah.
+function rnPilih(list, n) { return shuf(list.filter(q => !benar(q.id))).concat(shuf(list.filter(q => benar(q.id)))).slice(0, n).sort((a, b) => a.l - b.l); }
+const simIdx = nama => SIMS.findIndex(s => s.nama.indexOf(nama) === 0);
+function rnCard() {
+  const now = rnNow(), N = RENCANA.length;
+  const i = RW || Math.min(Math.max(now, 1), N), w = RENCANA[i - 1];
+  const nav = `<p><button class="g" data-act="rnGo" data-d="-1" ${i <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><button class="g" data-act="rnGo" data-d="1" ${i >= N ? "disabled" : ""}>Berikutnya ›</button>${RW && RW !== now ? `<button class="g" data-act="rnGo" data-d="0">Minggu ini</button>` : ""}</p>`;
+  if (now > N && !RW) return `<div class="card"><h2>Rencana OSN</h2><p>Rencana 36 minggu sudah selesai. Hebat sudah sampai sini!</p><p><button class="g" data-act="rnGo" data-d="-1">‹ Lihat minggu terakhir</button></p></div>`;
+  const kap = i === now ? "Minggu ini" : now < 1 && i === 1 ? "Mulai Senin, " + tglPendek(rnAwal(1)) : i < now ? "Minggu yang sudah lewat" : "Minggu yang akan datang";
+  const tp = rnTopik(w), list = rnList(w), n = w.n || 10, ok = list.filter(q => benar(q.id)).length;
+  const si = w.sim ? simIdx(w.sim) : -1;
+  const topik = w.lemah ? (tp.lemah ? "Topik terlemahmu sekarang: <b>" + esc(tp.lemah) + "</b>" : "Belum cukup data untuk memilih topik terlemah, jadi latihannya campuran semua topik.") : esc(tp.t.length > 4 ? "Semua topik" : tp.t.join(", "));
+  return `<div class="card"><h2>Latihan minggu ini</h2>
+  <small class="mut">${kap} · Minggu ${i} dari ${N} · ${rnTanggal(i)} · Fase ${w.f}: ${esc(FASE[w.f])}</small>
+  <p><b>Materi:</b> ${esc(w.m)}</p><p><b>Latihan:</b> ${esc(w.x)}</p>
+  <p class="mut"><small>${topik}${w.y ? " · " + (w.y === "isian" ? "isian singkat" : "pilihan ganda") : ""}${list.length ? " · " + ok + " dari " + list.length + " soal sudah benar" : ""}</small></p>
+  ${list.length ? `<button data-act="rnLat" data-i="${i}">Latihan ${Math.min(n, list.length)} soal</button>` : `<p class="mut"><small>Belum ada soal untuk materi ini. Orang tua bisa mengunggahnya di dashboard.</small></p>`}
+  ${si >= 0 ? `<button class="g" data-act="sim" data-i="${si}">Simulasi ${esc(w.sim)}</button>` : ""}
+  ${nav}</div>`;
+}
+A.rnGo = d => { const k = +d.d, N = RENCANA.length, cur = RW || Math.min(Math.max(rnNow(), 1), N + 1); RW = k === 0 ? 0 : Math.min(Math.max(cur + k, 1), N); if (RW === rnNow()) RW = 0; render(true); };
+A.rnLat = d => { const i = +d.i, w = RENCANA[i - 1]; if (!w) return; const tp = rnTopik(w); start(rnPilih(rnList(w), w.n || 10), false, 0, "Rencana M" + i + " · " + (tp.lemah || (tp.t.length > 4 ? "Semua topik" : tp.t.join(", ")))); };
+
 function vHome() {
   const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
   const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
@@ -340,6 +394,7 @@ function vHome() {
   <div class="right"><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small><button class="g" data-act="ganti">Ganti</button></div></div>
   <p id="w" class="mut" role="status"></p>
   <p><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesw" class="mut" role="status"></small></p>
+  ${rnCard()}
   <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
   <div class="card"><h2>Simulasi ujian</h2><label class="chk"><input id="simb" type="checkbox" ${SIMB ? "checked" : ""}><span>Hanya soal yang belum dijawab benar</span></label>${SIMS.map(simRow).join("")}</div>
   <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
@@ -410,9 +465,17 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261218a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261218b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  ${rnDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
+}
+function rnDash() {
+  const now = rnNow(), N = RENCANA.length;
+  const t = now < 1 ? "Rencana mulai Senin, " + tglPendek(rnAwal(1)) + ". Minggu 1: " + RENCANA[0].m + "."
+    : now > N ? "Rencana 36 minggu sudah selesai."
+    : "Minggu " + now + " dari " + N + " (" + rnTanggal(now) + "): " + RENCANA[now - 1].m + ".";
+  return `<div class="card"><h2>Rencana OSN</h2><p>${esc(t)}</p><small class="mut">Tanggal masih perkiraan dari jadwal OSN 2026. Bila jadwal OSN 2027 berbeda, ubah MULAI di js/rencana-osn.js.</small></div>`;
 }
 function bankCard() {
   return `<div class="card"><h2>Soal tambahan</h2>
