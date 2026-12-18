@@ -57,7 +57,7 @@ Soal tambahan adalah file `.json` dengan bentuk ini:
 ```
 
 - `nama`: huruf kecil, angka, dan tanda minus. File dengan `nama` yang sama akan menggantikan yang lama.
-- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, bank OSN Latihan 1 memakai 1001 sampai 1112, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220, Prelim 3, Final, Challenge, dan Rising Star memakai 301, 401, 501, dan 601, IMC memakai 701 sampai 725, dan JSO memakai 801 sampai 830. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
+- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, bank OSN Latihan 1 memakai 1001 sampai 1112, OSN Latihan 2 memakai 1201 sampai 1240, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220, Prelim 3, Final, Challenge, dan Rising Star memakai 301, 401, 501, dan 601, IMC memakai 701 sampai 725, dan JSO memakai 801 sampai 830. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
 - `t` topik, `l` tingkat (1 mudah, 2 sedang, 3 sulit), `s` sumber. Sumber yang diawali `OSN` otomatis masuk ke simulasi **OSN-K SD** (pilihan ganda) dan **OSN-P SD** (isian), `IOB` ke simulasi **IOB Kelas 4**, `IMC` ke simulasi **IMC Level 2**, dan `JSO` ke simulasi **JSO Level 2**. Simulasi OSN hanya memakai soal bersumber `OSN`.
 - Pilihan ganda: `o` berisi pilihan dan `a` adalah nomor jawaban benar, mulai dari 0. Isian singkat: tanpa `o`, dan `a` berupa teks.
 - `g` (opsional) berisi gambar dalam format SVG.
@@ -66,11 +66,19 @@ Soal buatan sendiri yang boleh publik bisa ditambahkan ke `js/soal-publik.js`. S
 
 ## E. Pengaturan simulasi
 
-Jumlah soal dan waktu tiap simulasi ada di daftar `SIMS` di bagian atas `js/app.js`. Ubah sesuai panduan resmi tiap lomba. Angka OSN-K dan IOB di sana masih perkiraan.
+Jumlah soal dan waktu tiap simulasi ada di daftar `SIMS` di bagian atas `js/app.js`. Ubah sesuai panduan resmi tiap lomba. OSN-K (30 pilihan ganda, 60 menit) dan OSN-P (20 isian, 60 menit) mengikuti panduan OSN SD 2026. Angka IOB masih perkiraan.
 
 Di atas daftar simulasi ada pilihan **Hanya soal yang belum dijawab benar**. Bila dicentang, simulasi hanya mengambil soal yang belum pernah dijawab atau jawaban terakhirnya salah. Kalau semua soal simulasi itu sudah dijawab benar, tombol Mulai diganti pesan bahwa semuanya sudah benar. Pilihan ini tersimpan di perangkat masing-masing.
 
-## F. Catatan
+## F. Rencana belajar OSN
+
+Beranda anak menampilkan kartu **Latihan minggu ini** dari rencana belajar OSN 2027 (36 minggu, mulai 21 Desember 2026). Kartu itu menyebut materi dan latihan minggu itu, tombol latihan berisi soal yang cocok dengan materinya, dan tombol simulasi pada minggu yang memintanya. Anak bisa melihat minggu sebelumnya dan berikutnya.
+
+- Soal dipilih dari topik minggu itu, lalu disaring dengan tingkat dan kata kunci (misalnya "lingkaran"). Bila hasil saringan kurang dari 3 soal, semua soal topik itu dipakai. Soal yang belum dijawab benar didahulukan, lalu diurutkan dari yang mudah.
+- Minggu "topik terlemah" memakai topik dengan persentase benar terendah (minimal 5 jawaban).
+- Isi rencana ada di `js/rencana-osn.js`. Tanggalnya masih perkiraan dari jadwal OSN 2026. Bila jadwal OSN 2027 berbeda, ubah `MULAI` di file itu.
+
+## G. Catatan
 
 - Biaya: untuk pemakaian keluarga, Firebase (paket gratis Spark) dan GitHub Pages gratis.
 - Aplikasi menyimpan data di perangkat bila sinyal hilang, lalu mengirimnya otomatis saat online lagi.
