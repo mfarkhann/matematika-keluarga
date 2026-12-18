@@ -1,6 +1,6 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261218b";
-import { RENCANA, FASE, MULAI } from "./rencana-osn.js?v=20261218b";
+import PUB from "./soal-publik.js?v=20261219a";
+import { RENCANA, FASE, MULAI } from "./rencana-osn.js?v=20261219a";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -32,6 +32,8 @@ const ls = {
 const dayKey = t => { const d = new Date(t == null ? Date.now() : t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const blank = name => ({ name: name, created: Date.now(), last: 0, q: {}, days: {}, log: [] });
 const norm = p => { p.q = p.q || {}; p.days = p.days || {}; p.log = (p.log || []).filter(l => l && !Array.isArray(l)); return p; };
+// Batas waktu: bila server atau cache tidak menjawab, jangan menunggu selamanya.
+const batas = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: "unavailable", message: "tidak ada jawaban" }), ms))]);
 const okId = id => /^[A-Za-z0-9_-]{1,60}$/.test(id);
 const normKode = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 const rel = ts => { if (!ts) return "belum pernah"; const d = Math.round((new Date(dayKey() + "T00:00:00") - new Date(dayKey(ts) + "T00:00:00")) / 864e5); return d <= 0 ? "hari ini" : d === 1 ? "kemarin" : d + " hari lalu"; };
@@ -114,7 +116,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 async function boot() {
   if (!B.configured()) { scr = "setup"; render(true); return; }
   render(true);
-  try { await B.ready(); } catch (e) { /* lanjut */ }
+  lambat();
+  try { await batas(B.ready(), 8000); } catch (e) { /* lanjut */ }
   KODE = ls.get("mat.kode") || "";
   if (!KODE) { scr = "kode"; render(true); return; }
   await enter(KODE, true);
@@ -124,7 +127,7 @@ async function enter(kode, silent) {
     const fid = await B.famId(kode);
     if (!B.user()) await B.signAnon();
     let info;
-    try { info = await B.famInfo(fid); }
+    try { info = await batas(B.famInfo(fid), 8000); }
     catch (e) { if (silent && e && e.code === "unavailable") info = { exists: true, ownerUid: null }; else throw e; }
     if (!info.exists) { ls.del("mat.kode"); KODE = ""; MSG = "Kode keluarga tidak ditemukan. Periksa penulisannya."; scr = "kode"; render(true); return; }
     unsub();
@@ -135,6 +138,8 @@ async function enter(kode, silent) {
     subscribe();
   } catch (e) { MSG = errText(e); scr = silent ? "muat" : "kode"; ERR = silent ? (e && e.code) || "error" : null; render(true); }
 }
+// Bila masih di layar "Menghubungkan…" setelah 10 detik, tampilkan tombol bantuan.
+function lambat() { clearTimeout(slowT); slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000); }
 function unsub() { UN.forEach(f => { try { f(); } catch (e) { /* abaikan */ } }); UN = []; clearTimeout(slowT); }
 function subscribe() {
   UN.push(B.watchKids(FID, (list, fromCache) => {
@@ -150,7 +155,7 @@ function subscribe() {
     rebuild();
     if (scr === "dash" || scr === "home") render(false);
   }, () => { /* soal tambahan tidak wajib */ }));
-  slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000);
+  lambat();
 }
 function onReady() {
   if (scr !== "muat") return;
@@ -279,8 +284,15 @@ A.bankDel = async d => { try { await B.delBank(FID, d.id); } catch (e) { MSGB = 
 function typing() { const a = document.activeElement; return !!a && a.tagName === "INPUT"; }
 function render(force) {
   if (!force && (Z || typing())) return;
-  ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash })[scr]();
+  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash })[scr](); }
+  catch (e) {
+    // Jangan diam-diam macet: tampilkan pesan galat dan jalan keluar.
+    $.innerHTML = `<h1>Latihan Matematika</h1><div class="note" role="alert">Halaman tidak bisa ditampilkan (${esc((e && e.message) || e)}).</div>
+    <div class="card"><button data-act="muatUlang">Muat ulang</button>${scr !== "pilih" && READY ? `<button class="g" data-act="kePilih">Pilih nama lagi</button>` : ""}</div>`;
+  }
 }
+A.muatUlang = () => location.reload();
+A.kePilih = () => { ls.del("mat.anak"); CUR = null; P = null; scr = "pilih"; render(true); };
 const note = () => MSG ? `<div class="note" role="alert">${esc(MSG)}</div>` : "";
 function warn(t) { const e = $id("w"); if (e) e.textContent = t; }
 
@@ -290,7 +302,7 @@ function vSetup() {
 function vMuat() {
   const bad = ERR ? `<div class="note" role="alert">Penyimpanan tidak bisa dibuka (${esc(ERR)}). ${esc(MSG)}</div>` : "";
   $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut" role="status">Menghubungkan…</p>${bad}
-  ${(SLOW || ERR) ? `<div class="card"><p>Terlalu lama? Periksa koneksi internet.</p><button data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
+  ${(SLOW || ERR) ? `<div class="card"><p>Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini.</p><button data-act="muatUlang">Muat ulang</button><button class="g" data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
 }
 function vKode() {
   $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut">Masukkan kode keluarga untuk mulai. Minta kodenya ke orang tua.</p>${note()}
@@ -465,7 +477,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261218b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;

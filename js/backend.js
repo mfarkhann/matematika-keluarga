@@ -5,7 +5,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  initializeFirestore, persistentLocalCache, persistentSingleTabManager,
   doc, getDoc, getDocFromServer, setDoc, deleteDoc, collection, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
@@ -18,7 +18,9 @@ if (configured()) {
   auth = getAuth(app);
   // Cache offline: jawaban yang ditulis saat sinyal hilang dikirim otomatis begitu online lagi.
   db = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    // Satu tab saja yang memakai cache di perangkat. Tab lain otomatis memakai memori dan langsung ke server.
+    // Mode banyak tab bisa macet di "Menghubungkan…" bila tab lama situs ini masih terbuka di latar belakang.
+    localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() }),
     // Beberapa jaringan, filter, atau HP berpengawasan memblokir koneksi streaming. Mode ini otomatis beralih ke long polling.
     experimentalAutoDetectLongPolling: true
   });
