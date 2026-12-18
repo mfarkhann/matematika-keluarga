@@ -46,6 +46,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .ses span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
 .hd{margin-top:18px;margin-bottom:4px;font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
 .field{display:block;margin:8px 0}
+.chk{display:flex;align-items:center;gap:10px;margin:4px 0 8px;cursor:pointer;font-weight:600}
+.chk input{width:24px;height:24px;min-height:0;margin:0;padding:0;flex:0 0 auto;accent-color:var(--pri)}
 .field input{width:100%}
 code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:.9em;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:no-preference){.bar i,.wd i{transition:height .3s,width .3s}}

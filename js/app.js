@@ -1,5 +1,5 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261217a";
+import PUB from "./soal-publik.js?v=20261218a";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -315,7 +315,23 @@ function vPilih() {
   ${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}
   <p><button class="g" data-act="gantiKode"><small>Ganti kode keluarga</small></button></p>`;
 }
-function simList(s) { return Q.filter(q => (!s.src || String(q.s).indexOf(s.src) === 0) && (!s.tipe || (s.tipe === "isian") === !q.o)); }
+// Soal yang sudah benar: jawaban terakhirnya benar (data lama tanpa "last" dianggap benar bila pernah benar).
+const benar = id => { const r = P && P.q[id]; return !!r && (r.last === 1 || (r.last === undefined && r.b > 0)); };
+// Pilihan "hanya soal yang belum benar" disimpan di perangkat ini.
+let SIMB = ls.get("mat.simBelum") === "1";
+function simList(s, belum) { return Q.filter(q => (!s.src || String(q.s).indexOf(s.src) === 0) && (!s.tipe || (s.tipe === "isian") === !q.o) && (!belum || !benar(q.id))); }
+function simRow(s, i) {
+  const all = simList(s).length, c = SIMB ? simList(s, true).length : all;
+  const info = `${all && !c ? "" : (Math.min(s.n, c) || s.n) + " soal · "}${s.m} menit · ${esc(s.cat)}`;
+  let act;
+  if (!all) act = `<small class="mut">Belum ada soalnya. Orang tua bisa mengunggahnya di dashboard.</small>`;
+  else if (!c) act = `<small class="mut">Semua ${all} soal sudah dijawab benar. Hebat! Matikan pilihan di atas untuk mengulang semua soal.</small>`;
+  else act = `<button data-act="sim" data-i="${i}">Mulai</button>`;
+  return `<p><b>${esc(s.nama)}</b><br><small class="mut">${SIMB && all ? `${c} dari ${all} soal belum benar · ` : ""}${info}</small><br>${act}</p>`;
+}
+document.addEventListener("change", e => {
+  if (e.target && e.target.id === "simb") { SIMB = e.target.checked; ls.set("mat.simBelum", SIMB ? "1" : "0"); if (scr === "home" && !Z) render(true); }
+});
 function vHome() {
   const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
   const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
@@ -325,7 +341,7 @@ function vHome() {
   <p id="w" class="mut" role="status"></p>
   <p><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesw" class="mut" role="status"></small></p>
   <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
-  <div class="card"><h2>Simulasi ujian</h2>${SIMS.map((s, i) => { const c = simList(s).length; return `<p><b>${esc(s.nama)}</b><br><small class="mut">${Math.min(s.n, c) || s.n} soal · ${s.m} menit · ${esc(s.cat)}</small><br>${c ? `<button data-act="sim" data-i="${i}">Mulai</button>` : `<small class="mut">Belum ada soalnya. Orang tua bisa mengunggahnya di dashboard.</small>`}</p>`; }).join("")}</div>
+  <div class="card"><h2>Simulasi ujian</h2><label class="chk"><input id="simb" type="checkbox" ${SIMB ? "checked" : ""}><span>Hanya soal yang belum dijawab benar</span></label>${SIMS.map(simRow).join("")}</div>
   <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
   <div class="card"><h2>Perkembangan</h2>${rows}</div>`;
 }
@@ -339,7 +355,7 @@ function start(list, sm, t, label) {
   show();
 }
 A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
-A.sim = d => { const s = SIMS[+d.i]; start(shuf(simList(s)).slice(0, s.n), true, s.m * 60, s.nama); };
+A.sim = d => { const s = SIMS[+d.i], l = simList(s, SIMB); if (SIMB && !l.length) { warn("Semua soal simulasi ini sudah dijawab benar."); return; } start(shuf(l).slice(0, s.n), true, s.m * 60, s.nama + (SIMB ? " (belum benar)" : "")); };
 A.ulang = () => start(shuf(Q.filter(q => P.q[q.id] && P.q[q.id].last === 0)), false, 0, "Ulangi soal salah");
 A.goHome = () => { clearInterval(tm); if (Z && Z.sm && !Z.done && Z.ans.some(x => x !== undefined)) finEarly(); Z = null; scr = "home"; flush(); render(true); };
 function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 60), s = Z.t % 60; e.textContent = "⏱ " + m + ":" + String(s).padStart(2, "0"); } }
@@ -394,7 +410,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261217a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261218a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }

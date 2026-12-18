@@ -68,6 +68,8 @@ Soal buatan sendiri yang boleh publik bisa ditambahkan ke `js/soal-publik.js`. S
 
 Jumlah soal dan waktu tiap simulasi ada di daftar `SIMS` di bagian atas `js/app.js`. Ubah sesuai panduan resmi tiap lomba. Angka OSN-K dan IOB di sana masih perkiraan.
 
+Di atas daftar simulasi ada pilihan **Hanya soal yang belum dijawab benar**. Bila dicentang, simulasi hanya mengambil soal yang belum pernah dijawab atau jawaban terakhirnya salah. Kalau semua soal simulasi itu sudah dijawab benar, tombol Mulai diganti pesan bahwa semuanya sudah benar. Pilihan ini tersimpan di perangkat masing-masing.
+
 ## F. Catatan
 
 - Biaya: untuk pemakaian keluarga, Firebase (paket gratis Spark) dan GitHub Pages gratis.
