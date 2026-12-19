@@ -57,7 +57,7 @@ Soal tambahan adalah file `.json` dengan bentuk ini:
 ```
 
 - `nama`: huruf kecil, angka, dan tanda minus. File dengan `nama` yang sama akan menggantikan yang lama.
-- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, bank OSN Latihan 1 memakai 1001 sampai 1112, OSN Latihan 2 memakai 1201 sampai 1240, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220, Prelim 3, Final, Challenge, dan Rising Star memakai 301, 401, 501, dan 601, IMC memakai 701 sampai 725, dan JSO memakai 801 sampai 830. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
+- `id`: bilangan bulat unik. Soal publik memakai 1 sampai 36, bank OSN Latihan 1 memakai 1001 sampai 1112, OSN Latihan 2 memakai 1201 sampai 1240, IOB Prelim 1 memakai 101 sampai 120, Prelim 2 memakai 201 sampai 220, Prelim 3, Final, Challenge, dan Rising Star memakai 301, 401, 501, dan 601, IMC memakai 701 sampai 725 (lalu IMC Latihan Des 2026 2001 sampai 2033, IMC Persiapan Akhir 2101 sampai 2140, dan Simulasi Final IMC 2201 sampai 2250), dan JSO memakai 801 sampai 830. Pakai rentang baru untuk tiap berkas (misalnya 301, 401).
 - `t` topik, `l` tingkat (1 mudah, 2 sedang, 3 sulit), `s` sumber. Sumber yang diawali `OSN` otomatis masuk ke simulasi **OSN-K SD** (pilihan ganda) dan **OSN-P SD** (isian), `IOB` ke simulasi **IOB Kelas 4**, `IMC` ke simulasi **IMC Level 2**, dan `JSO` ke simulasi **JSO Level 2**. Simulasi OSN hanya memakai soal bersumber `OSN`.
 - Pilihan ganda: `o` berisi pilihan dan `a` adalah nomor jawaban benar, mulai dari 0. Isian singkat: tanpa `o`, dan `a` berupa teks.
 - `g` (opsional) berisi gambar dalam format SVG.
@@ -71,6 +71,16 @@ Jumlah soal dan waktu tiap simulasi ada di daftar `SIMS` di bagian atas `js/app.
 Di atas daftar simulasi ada pilihan **Hanya soal yang belum dijawab benar**. Bila dicentang, simulasi hanya mengambil soal yang belum pernah dijawab atau jawaban terakhirnya salah. Kalau semua soal simulasi itu sudah dijawab benar, tombol Mulai diganti pesan bahwa semuanya sudah benar. Pilihan ini tersimpan di perangkat masing-masing.
 
 Di **Dashboard orang tua**, kartu tiap anak punya tombol **Riwayat soal yang pernah salah**. Isinya semua soal yang pernah dijawab salah minimal sekali, termasuk yang sekarang sudah benar: berapa kali salah dan benar, status sekarang, tanggal salah terakhir, serta jawaban dan pembahasannya. Bisa disaring (masih salah atau sudah benar, per topik) dan diurutkan (paling sering salah, terakhir salah, topik). Tanggal salah terakhir baru dicatat mulai versi 20261219b.
+
+### Simulasi Final
+
+Simulasi Final adalah simulasi dengan soal baru dan **tanpa pembahasan**. Setelah selesai, anak hanya melihat nilainya (0 sampai 100), jumlah benar, dan nilai per materi. Soal, kunci, dan pembahasannya tidak ditampilkan ke anak. Orang tua bisa melihat soal yang salah lewat **Riwayat soal yang pernah salah** di dashboard.
+
+- Soalnya diunggah lewat **Soal tambahan** di dashboard, dengan `nama` file yang diawali `final-` (contoh: `final-imc-des-2026`). Soal dari file seperti itu hanya dipakai di Simulasi Final dan tidak muncul di latihan per topik, simulasi biasa, rencana OSN, atau "Ulangi soal yang salah".
+- Soal dicocokkan ke kompetisi menurut awalan sumber `s`, sama seperti simulasi biasa (misalnya `IMC Final Des 2026` masuk ke IMC). Kolom opsional `k` berisi nama materi untuk nilai per materi.
+- Di **Dashboard orang tua**, kartu **Simulasi Final** berisi daftar kompetisi (IMC, OSN-K, OSN-P, IOB, JSO). Hanya kompetisi yang dicentang yang tampil di menu anak. Bila tidak ada yang dicentang, menu Simulasi Final tidak tampil. Pengaturan ini tersimpan di Firestore (dokumen `bank/_final`), jadi berlaku di semua perangkat.
+- Tiap simulasi mengambil soal yang belum pernah dijawab anak itu, berurutan menurut `id`, lalu diacak urutannya. Jadi 50 soal final IMC cukup untuk dua simulasi penuh (2201 sampai 2225, lalu 2226 sampai 2250). Bila soal baru tinggal sedikit, simulasi memakai sisanya saja dan waktunya disesuaikan. Bila sudah habis, anak bisa mengulang dengan soal lama.
+- Jumlah soal dan waktu tiap kompetisi ada di daftar `FINALS` di bagian atas `js/app.js` (IMC: 25 soal, 45 menit).
 
 ## F. Rencana belajar OSN
 
