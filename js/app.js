@@ -1,6 +1,6 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261219b";
-import { RENCANA, FASE, MULAI } from "./rencana-osn.js?v=20261219b";
+import PUB from "./soal-publik.js?v=20261219c";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261219c";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -395,6 +395,40 @@ function rnCard() {
   ${si >= 0 ? `<button class="g" data-act="sim" data-i="${si}">Simulasi ${esc(w.sim)}</button>` : ""}
   ${nav}</div>`;
 }
+// ---------- program liburan (tugas harian) ----------
+let RD = 0; // hari yang sedang dilihat; 0 = hari ini
+function lbTgl(i) { const d = new Date(LIBUR_MULAI + "T00:00:00"); d.setDate(d.getDate() + i - 1); return d; }
+function lbNow() { return Math.round((new Date(dayKey() + "T00:00:00") - new Date(LIBUR_MULAI + "T00:00:00")) / 864e5) + 1; }
+const lbAktif = () => lbNow() <= LIBUR.length;
+// Hari dianggap selesai bila latihan hari itu sudah dikerjakan dan simulasinya sudah dicoba pada tanggal itu.
+function lbStatus(i, log) {
+  const h = LIBUR[i - 1], k = dayKey(lbTgl(i)), lg = (log || []).filter(l => l && !Array.isArray(l));
+  const lat = h.t ? lg.filter(l => String(l.l || "").indexOf("Hari " + i + " ·") === 0) : [];
+  const sims = (h.sim || []).map(nm => lg.filter(l => l.y === "s" && dayKey(l.t) === k && String(l.l || "").indexOf(nm) === 0 && (l.st === "s" || l.st === "w")));
+  const selesai = (!h.t || lat.length > 0) && sims.every(x => x.length > 0);
+  return { lat: lat, sims: sims, selesai: selesai };
+}
+function lbCard() {
+  const now = lbNow(), N = LIBUR.length, i = RD || Math.min(Math.max(now, 1), N), h = LIBUR[i - 1];
+  const tgl = lbTgl(i).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" });
+  const kap = i === now ? "Hari ini" : now < 1 && i === 1 ? "Mulai" : i < now ? "Sudah lewat" : "Akan datang";
+  const st = lbStatus(i, P.log), list = h.t ? rnList(h) : [], n = h.n || 15;
+  const ok = list.filter(q => benar(q.id)).length;
+  const done = [];
+  if (h.t && st.lat.length) { const l = st.lat[st.lat.length - 1]; done.push("Latihan sudah dikerjakan (" + l.k + "/" + l.n + " benar)"); }
+  (h.sim || []).forEach((nm, j) => { const x = st.sims[j]; if (x.length) { const l = x[x.length - 1]; done.push("Simulasi " + nm + ": " + l.k + "/" + l.n + " benar"); } });
+  const nav = `<p><button class="g" data-act="lbGo" data-d="-1" ${i <= 1 ? "disabled" : ""}>‹ Kemarin</button><button class="g" data-act="lbGo" data-d="1" ${i >= N ? "disabled" : ""}>Besok ›</button>${RD && RD !== now && now >= 1 ? `<button class="g" data-act="lbGo" data-d="0">Hari ini</button>` : ""}</p>`;
+  return `<div class="card"><h2>${st.selesai ? "✓ " : ""}Tugas ${i === now ? "hari ini" : "hari ke-" + i}</h2>
+  <small class="mut">${kap} · Hari ${i} dari ${N} · ${esc(tgl)} · Program liburan</small>
+  <p><b>${esc(h.m)}</b></p>
+  <ol class="tugas">${h.x.map(t => `<li>${esc(t)}</li>`).join("")}</ol>
+  ${done.length ? `<p class="mut"><small>${done.map(esc).join(" · ")}</small></p>` : ""}
+  ${h.t ? (list.length ? `<p class="mut"><small>${esc(rnTopik(h).t.join(", "))} · ${ok} dari ${list.length} soal sudah benar</small></p><button data-act="lbLat" data-i="${i}">Latihan ${Math.min(n, list.length)} soal</button>` : `<p class="mut"><small>Belum ada soal untuk materi ini. Orang tua bisa mengunggahnya di dashboard.</small></p>`) : ""}
+  ${(h.sim || []).map(nm => { const si = simIdx(nm); return si >= 0 ? `<button ${h.t ? `class="g" ` : ""}data-act="sim" data-i="${si}">Simulasi ${esc(nm)}</button>` : ""; }).join("")}
+  ${nav}</div>`;
+}
+A.lbGo = d => { const k = +d.d, N = LIBUR.length, cur = RD || Math.min(Math.max(lbNow(), 1), N); RD = k === 0 ? 0 : Math.min(Math.max(cur + k, 1), N); if (RD === lbNow()) RD = 0; render(true); };
+A.lbLat = d => { const i = +d.i, h = LIBUR[i - 1]; if (!h || !h.t) return; start(rnPilih(rnList(h), h.n || 15), false, 0, "Hari " + i + " · " + h.t.join(", ")); };
 A.rnGo = d => { const k = +d.d, N = RENCANA.length, cur = RW || Math.min(Math.max(rnNow(), 1), N + 1); RW = k === 0 ? 0 : Math.min(Math.max(cur + k, 1), N); if (RW === rnNow()) RW = 0; render(true); };
 A.rnLat = d => { const i = +d.i, w = RENCANA[i - 1]; if (!w) return; const tp = rnTopik(w); start(rnPilih(rnList(w), w.n || 10), false, 0, "Rencana M" + i + " · " + (tp.lemah || (tp.t.length > 4 ? "Semua topik" : tp.t.join(", ")))); };
 
@@ -406,7 +440,7 @@ function vHome() {
   <div class="right"><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small><button class="g" data-act="ganti">Ganti</button></div></div>
   <p id="w" class="mut" role="status"></p>
   <p><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesw" class="mut" role="status"></small></p>
-  ${rnCard()}
+  ${lbAktif() ? lbCard() : rnCard()}
   <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
   <div class="card"><h2>Simulasi ujian</h2><label class="chk"><input id="simb" type="checkbox" ${SIMB ? "checked" : ""}><span>Hanya soal yang belum dijawab benar</span></label>${SIMS.map(simRow).join("")}</div>
   <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
@@ -477,12 +511,18 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219c</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
 function rnDash() {
+  if (lbAktif()) {
+    const now = lbNow(), N = LIBUR.length, i = Math.min(Math.max(now, 1), N);
+    const t = (now < 1 ? "Program liburan mulai Senin, " + tglPendek(lbTgl(1)) + ". Hari 1: " : "Program liburan hari " + now + " dari " + N + ": ") + LIBUR[i - 1].m + ".";
+    const kids = Object.keys(KIDS).map(id => { const k = KIDS[id]; let n = 0; for (let j = 1; j <= Math.min(now, N); j++) if (lbStatus(j, k.log).selesai) n++; return esc(k.name) + ": " + n + " dari " + Math.max(0, Math.min(now, N)) + " hari selesai" + (now >= 1 && lbStatus(i, k.log).selesai ? " (hari ini sudah)" : now >= 1 ? " (hari ini belum)" : ""); });
+    return `<div class="card"><h2>Rencana OSN</h2><p>${esc(t)}</p>${now >= 1 && kids.length ? `<p>${kids.join("<br>")}</p>` : ""}<small class="mut">Hari dihitung selesai bila latihan hari itu dan simulasinya (di hari tes) sudah dikerjakan. Mulai 4 Jan kembali ke rencana mingguan.</small></div>`;
+  }
   const now = rnNow(), N = RENCANA.length;
   const t = now < 1 ? "Rencana mulai Senin, " + tglPendek(rnAwal(1)) + ". Minggu 1: " + RENCANA[0].m + "."
     : now > N ? "Rencana 36 minggu sudah selesai."

@@ -55,3 +55,4 @@ code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:.9em;ove
 .tag.ok{color:var(--ok);background:var(--ok-bg)}.tag.bad{color:var(--bad);background:var(--bad-bg)}
 .rwst{margin:6px 0 0}
 details{margin-top:8px}summary{cursor:pointer;font-weight:800;color:var(--pri);min-height:44px;display:flex;align-items:center}
+.tugas{margin:6px 0 8px;padding-left:22px}.tugas li{margin:2px 0}
