@@ -1,6 +1,6 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261219c";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261219c";
+import PUB from "./soal-publik.js?v=20261219d";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261219d";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -15,6 +15,19 @@ const SIMS = [
   { nama: "JSO Level 2 (Junior Science Olympiad)", n: 30, m: 60, tipe: "pg", src: "JSO", cat: "Soal JSO. Waktu 60 menit sesuai lembar soal. Level 2 tergolong mudah" },
   { nama: "Olimpiade swasta (campuran)", n: 20, m: 60, tipe: "", cat: "Atur sesuai penyelenggara" }
 ];
+// Simulasi Final: soal baru tanpa pembahasan. Soalnya dari file soal tambahan yang namanya diawali "final-",
+// dan soal itu TIDAK muncul di latihan, simulasi biasa, atau "Ulangi soal yang salah".
+// Orang tua memilih di dashboard kompetisi mana yang tampil di menu anak (disimpan di bank/_final).
+// k = kunci kompetisi, src = awalan sumber soal (seperti SIMS).
+const FINALS = [
+  { k: "IMC", nama: "IMC Level 2 (Intan Mutia)", n: 25, m: 45, tipe: "pg", src: "IMC" },
+  { k: "OSN-K", nama: "OSN-K SD (pilihan ganda)", n: 30, m: 60, tipe: "pg", src: "OSN" },
+  { k: "OSN-P", nama: "OSN-P SD (isian singkat)", n: 20, m: 60, tipe: "isian", src: "OSN" },
+  { k: "IOB", nama: "IOB Kelas 4 (campuran)", n: 20, m: 60, tipe: "", src: "IOB" },
+  { k: "JSO", nama: "JSO Level 2 (Junior Science Olympiad)", n: 30, m: 60, tipe: "pg", src: "JSO" }
+];
+const FINAL_DOC = "_final"; // nama dokumen pengaturan; tidak bisa bentrok dengan file unggahan (nama unggahan tanpa garis bawah)
+const isFinalBank = b => String(b.id).indexOf("final-") === 0;
 
 // ---------- util ----------
 const $ = document.getElementById("app");
@@ -57,10 +70,12 @@ function errText(e) {
 }
 
 // ---------- bank soal ----------
-let Q = [], T = [], QB = {}, BANKS = [];
+// Q = soal latihan biasa, QF = soal Simulasi Final (terpisah), QB = semua soal menurut id (untuk dashboard orang tua).
+let Q = [], QF = [], T = [], QB = {}, BANKS = [], FIN_ON = [];
 function rebuild() {
-  Q = []; QB = {};
-  PUB.concat(...BANKS.map(b => b.items)).forEach(x => { if (x && x.id != null && !QB[x.id]) { QB[x.id] = x; Q.push(x); } });
+  Q = []; QF = []; QB = {};
+  PUB.concat(...BANKS.filter(b => !isFinalBank(b)).map(b => b.items)).forEach(x => { if (x && x.id != null && !QB[x.id]) { QB[x.id] = x; Q.push(x); } });
+  BANKS.filter(isFinalBank).forEach(b => b.items.forEach(x => { if (x && x.id != null && !QB[x.id]) { QB[x.id] = x; QF.push(x); } }));
   T = [...new Set(Q.map(x => x.t))];
 }
 rebuild();
@@ -150,7 +165,9 @@ function subscribe() {
     if (scr !== "home") render(false);
   }, e => { ERR = (e && e.code) || "error"; clearTimeout(slowT); if (scr === "muat") render(true); }));
   UN.push(B.watchBank(FID, list => {
-    BANKS = list.map(b => ({ id: b.id, judul: b.data.judul || b.id, items: Array.isArray(b.data.items) ? b.data.items : [] }))
+    const f = list.find(b => b.id === FINAL_DOC);
+    FIN_ON = f && Array.isArray(f.data.items) ? f.data.items.filter(x => typeof x === "string") : [];
+    BANKS = list.filter(b => b.id !== FINAL_DOC).map(b => ({ id: b.id, judul: b.data.judul || b.id, items: Array.isArray(b.data.items) ? b.data.items : [] }))
       .sort((a, b) => String(a.judul).localeCompare(String(b.judul)));
     rebuild();
     if (scr === "dash" || scr === "home" || scr === "riwayat") render(false);
@@ -226,7 +243,7 @@ A.tes = async () => {
 A.ganti = async () => { await flush(); CUR = null; P = null; DQ.clear(); DD.clear(); LOGD = false; ls.del("mat.anak"); sync(""); scr = "pilih"; render(true); };
 A.gantiKode = async () => {
   await flush(); unsub(); ls.del("mat.kode"); ls.del("mat.anak");
-  KODE = ""; FID = null; KIDS = {}; BANKS = []; rebuild(); CUR = null; P = null; READY = false; PARENT = false; MSG = ""; scr = "kode"; render(true);
+  KODE = ""; FID = null; KIDS = {}; BANKS = []; FIN_ON = []; rebuild(); CUR = null; P = null; READY = false; PARENT = false; MSG = ""; scr = "kode"; render(true);
 };
 A.addKid = async () => {
   const m = $id("msg"), name = $id("nm").value.trim().slice(0, 20);
@@ -442,16 +459,45 @@ function vHome() {
   <p><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesw" class="mut" role="status"></small></p>
   ${lbAktif() ? lbCard() : rnCard()}
   <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
+  ${finCard()}
   <div class="card"><h2>Simulasi ujian</h2><label class="chk"><input id="simb" type="checkbox" ${SIMB ? "checked" : ""}><span>Hanya soal yang belum dijawab benar</span></label>${SIMS.map(simRow).join("")}</div>
   <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
   <div class="card"><h2>Perkembangan</h2>${rows}</div>`;
 }
 
+// ---------- simulasi final ----------
+function finList(f) { return QF.filter(q => String(q.s).indexOf(f.src) === 0 && (!f.tipe || (f.tipe === "isian") === !q.o)); }
+// Soal baru = belum pernah dijawab anak ini. Diambil berurutan menurut id, jadi tiap paket soal keluar utuh.
+const finBaru = f => finList(f).filter(q => !(P && P.q[q.id])).sort((a, b) => a.id - b.id);
+const finAktif = () => FINALS.filter(f => FIN_ON.includes(f.k));
+function finCard() {
+  const fs = finAktif();
+  if (!fs.length) return "";
+  return `<div class="card fin"><h2>Simulasi Final</h2><p class="mut"><small>Soal baru, tanpa pembahasan. Setelah selesai hanya nilai yang ditampilkan. Kerjakan dengan tenang seperti ujian sungguhan.</small></p>` + fs.map(f => {
+    const all = finList(f).length, baru = finBaru(f).length;
+    let act;
+    if (!all) act = `<small class="mut">Belum ada soalnya. Orang tua bisa mengunggahnya di dashboard.</small>`;
+    else if (!baru) act = `<small class="mut">Semua ${all} soal final sudah dikerjakan. Orang tua bisa menambah soal baru di dashboard.</small><br><button class="g" data-act="finMulai" data-k="${esc(f.k)}" data-ulang="1">Ulangi dengan soal lama</button>`;
+    else act = `<button data-act="finMulai" data-k="${esc(f.k)}">Mulai</button>`;
+    const n = Math.min(f.n, baru || all), m = finMenit(f, n);
+    return `<p><b>${esc(f.nama)}</b><br><small class="mut">${n} soal · ${m} menit${all ? " · " + baru + " soal baru tersisa" : ""}</small><br>${act}</p>`;
+  }).join("") + `</div>`;
+}
+// Bila soal baru kurang dari jumlah normal, waktunya ikut disesuaikan.
+const finMenit = (f, n) => n >= f.n ? f.m : Math.max(5, Math.ceil(f.m * n / f.n));
+A.finMulai = d => {
+  const f = FINALS.find(x => x.k === d.k); if (!f || !FIN_ON.includes(f.k)) return;
+  const baru = finBaru(f), lama = !!d.ulang;
+  const list = lama ? shuf(finList(f)).slice(0, f.n) : baru.slice(0, f.n);
+  if (!list.length) { warn("Belum ada soal untuk simulasi final ini."); return; }
+  start(shuf(list), true, finMenit(f, list.length) * 60, "Simulasi Final · " + f.nama + (lama ? " (soal lama)" : ""), true);
+};
+
 // ---------- latihan ----------
-function start(list, sm, t, label) {
+function start(list, sm, t, label, final) {
   if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
-  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now() }; clearInterval(tm);
-  if (sm) { Z.rec = new Set(); Z.le = { t: Z.t0, l: label, n: list.length, k: 0, s: 0, y: "s", st: "m", a: 0, e: 0 }; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
+  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final }; clearInterval(tm);
+  if (sm) { Z.rec = new Set(); Z.le = { t: Z.t0, l: label, n: list.length, k: 0, s: 0, y: "s", st: "m", a: 0, e: 0 }; if (Z.fin) Z.le.f = 1; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
 }
@@ -463,7 +509,7 @@ function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 6
 function show() {
   const q = Z.list[Z.i], a = Z.ans[Z.i], fb = !Z.sm && a !== undefined;
   $.innerHTML = `<div class="top"><button class="g" data-act="goHome">← Keluar</button><b>${Z.i + 1}/${Z.list.length}</b>${Z.sm ? `<b id="tm"></b>` : ""}</div>
-  <div class="card"><small class="mut">${esc(q.t)} · ${L[q.l]} · ${esc(q.s)}</small><p class="q">${q.q}</p>
+  <div class="card"><small class="mut">${Z.fin ? "Simulasi Final · " + esc(q.k || q.t) : esc(q.t) + " · " + L[q.l] + " · " + esc(q.s)}</small><p class="q">${q.q}</p>
   ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}">${"ABCD"[k]}. ${o}</button>`; }).join("")}
   ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>`}${fb ? `<div class="exp" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."}</b><br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
   <button ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
@@ -499,9 +545,24 @@ function fin() {
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
   if (!Z.sm) logSession({ t: Date.now(), l: Z.label, n: AL.length, k: n, s: Math.round((Date.now() - Z.t0) / 1000), y: "l" });
   flush();
+  if (Z.fin) { finHasil(AL, n); return; }
   $.innerHTML = `<h1>Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
   <div class="card">${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
   ${w.length ? `<h2>Pembahasan soal yang salah</h2>` + w.map(q => `<div class="card"><small class="mut">${esc(q.t)}</small><p class="q">${q.q}</p>${q.g ? `<div class="fig">${q.g}</div>` : ""}<div class="exp">Jawaban: ${q.o ? q.o[q.a] : esc(q.a)}<br>${q.p}</div></div>`).join("") : ""}
+  <button data-act="goHome">Kembali ke beranda</button>`;
+}
+
+// Hasil Simulasi Final: hanya nilai, tanpa soal, kunci, atau pembahasan.
+function finHasil(AL, n) {
+  const by = {};
+  AL.forEach((q, i) => { const m = q.k || q.t; by[m] = by[m] || [0, 0]; by[m][1]++; if (cek(q, Z.ans[i])) by[m][0]++; });
+  const nilai = Math.round(n / AL.length * 100), dij = Z.ans.filter(a => a !== undefined).length;
+  const mnt = Math.max(1, Math.round((Date.now() - Z.t0) / 60000));
+  $.innerHTML = `<h1>Nilai Simulasi Final</h1><p class="mut">${esc(String(Z.label).replace(/^Simulasi Final · /, ""))}</p>
+  <div class="stats"><div class="stat"><b>${nilai}</b><small>nilai (0–100)</small></div><div class="stat"><b>${n}/${AL.length}</b><small>jawaban benar</small></div><div class="stat"><b>${dij}</b><small>soal dijawab</small></div><div class="stat"><b>${mnt}</b><small>menit</small></div></div>
+  <p>${nilai === 100 ? "Sempurna! Hebat sekali!" : nilai >= 80 ? "Bagus sekali! Kamu sudah siap." : nilai >= 60 ? "Cukup baik. Tetap teliti dan tenang ya." : "Tidak apa-apa. Ini latihan, bukan ujian sesungguhnya."}</p>
+  <div class="card"><div class="hd">Nilai per materi</div>${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
+  <p class="mut"><small>Simulasi final tidak menampilkan pembahasan. Orang tua bisa melihat soal yang salah di dashboard.</small></p>
   <button data-act="goHome">Kembali ke beranda</button>`;
 }
 
@@ -511,8 +572,9 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219c</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261219d</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
+  ${finDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
   ${bankCard()}`;
 }
@@ -529,10 +591,29 @@ function rnDash() {
     : "Minggu " + now + " dari " + N + " (" + rnTanggal(now) + "): " + RENCANA[now - 1].m + ".";
   return `<div class="card"><h2>Rencana OSN</h2><p>${esc(t)}</p><small class="mut">Tanggal masih perkiraan dari jadwal OSN 2026. Bila jadwal OSN 2027 berbeda, ubah MULAI di js/rencana-osn.js.</small></div>`;
 }
+let MSGF = "";
+function finDash() {
+  return `<div class="card"><h2>Simulasi Final</h2>
+  <p class="mut">Simulasi dengan soal baru dan tanpa pembahasan. Anak hanya melihat nilainya. Centang kompetisi yang boleh tampil di menu Simulasi Final anak. Soalnya dari file soal tambahan yang namanya diawali <code>final-</code>, dan soal itu tidak muncul di latihan biasa.</p>
+  ${FINALS.map(f => {
+    const all = finList(f).length;
+    const kids = Object.keys(KIDS).map(id => { const q = KIDS[id].q || {}; return esc(KIDS[id].name) + " " + finList(f).filter(x => !q[x.id]).length; });
+    return `<label class="chk"><input type="checkbox" id="fon-${esc(f.k)}" data-k="${esc(f.k)}" ${FIN_ON.includes(f.k) ? "checked" : ""}><span>${esc(f.nama)} <small class="mut">· ${all} soal final${all && kids.length ? " · soal baru tersisa: " + kids.join(", ") : ""}</small></span></label>`;
+  }).join("")}
+  <p class="mut" role="status">${esc(MSGF)}</p></div>`;
+}
+document.addEventListener("change", async e => {
+  const t = e.target; if (!t || !t.id || t.id.indexOf("fon-") !== 0 || scr !== "dash" || !PARENT) return;
+  const on = FINALS.filter(f => { const c = $id("fon-" + f.k); return c ? c.checked : FIN_ON.includes(f.k); }).map(f => f.k);
+  MSGF = "Menyimpan…"; const m = t.closest(".card").querySelector("[role=status]"); if (m) m.textContent = MSGF;
+  try { await B.putBank(FID, FINAL_DOC, { judul: "Pengaturan Simulasi Final", items: on }); FIN_ON = on; MSGF = on.length ? "Tersimpan. Tampil di menu anak: " + on.join(", ") + "." : "Tersimpan. Menu Simulasi Final disembunyikan dari anak."; }
+  catch (err) { MSGF = "Gagal menyimpan. " + errText(err); }
+  render(true);
+});
 function bankCard() {
   return `<div class="card"><h2>Soal tambahan</h2>
   <p class="mut">Soal yang tidak boleh ada di repositori publik, misalnya soal IOB. Tersimpan di Firestore dan hanya terbaca oleh perangkat yang memasukkan kode keluarga.</p>
-  ${BANKS.length ? BANKS.map(b => `<div class="ses"><span>${esc(b.judul)} · ${b.items.length} soal</span><span>${CONFIRMB === b.id ? `<button class="d" data-act="bankDel" data-id="${esc(b.id)}">Ya, hapus</button><button class="g" data-act="bankNo">Batal</button>` : `<button class="d" data-act="bankAsk" data-id="${esc(b.id)}">Hapus</button>`}</span></div>`).join("") : `<p class="mut">Belum ada soal tambahan.</p>`}
+  ${BANKS.length ? BANKS.map(b => `<div class="ses"><span>${esc(b.judul)} · ${b.items.length} soal${isFinalBank(b) ? " · khusus Simulasi Final" : ""}</span><span>${CONFIRMB === b.id ? `<button class="d" data-act="bankDel" data-id="${esc(b.id)}">Ya, hapus</button><button class="g" data-act="bankNo">Batal</button>` : `<button class="d" data-act="bankAsk" data-id="${esc(b.id)}">Hapus</button>`}</span></div>`).join("") : `<p class="mut">Belum ada soal tambahan.</p>`}
   <div class="hd">Unggah file soal (.json)</div>
   <input id="fb" type="file" accept=".json,application/json" multiple><br><button data-act="upBank">Unggah</button>
   <p class="mut" role="status">${esc(MSGB)}</p></div>`;
