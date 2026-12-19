@@ -46,3 +46,26 @@ export const RENCANA = [
   { f: 5, m: "Soal eksplorasi dan latihan penuh tiga sesi (isian, uraian, eksplorasi) di hari berbeda", x: "Tulis alasanmu di kertas", t: ["Pola", "Kombinatorika", "Bilangan"], l: [3], n: 6 },
   { f: 5, m: "Minggu ringan, lalu OSN Nasional (perkiraan akhir Agustus)", x: "Paling banyak 1 kuis pendek", t: SEMUA, l: [1, 2], ringan: true }
 ];
+
+// Program liburan intensif: 14 hari, 21 Des 2026 sampai 3 Jan 2027. Semua silabus selesai dan diukur ulang di hari terakhir.
+// Selama tanggal ini beranda menampilkan "Tugas hari ini"; mulai 4 Jan kembali ke rencana mingguan (Minggu 3).
+// Isi tiap hari sama dengan rencana mingguan, ditambah x = daftar tugas dan sim = daftar simulasi hari itu.
+export const LIBUR_MULAI = "2026-12-21";
+const BELAJAR = "Belajar konsep 20 menit bersama orang tua: ";
+const ULANG = "Ulangi soal yang salah, lalu tulis 1 hal baru yang dipelajari hari ini";
+export const LIBUR = [
+  { m: "Tes awal semua silabus", x: ["Simulasi OSN-K: 30 soal, 60 menit, tanpa bantuan", "Baca pembahasan semua soal yang salah", "Orang tua mencatat 3 topik terlemah dari dashboard"], sim: ["OSN-K"] },
+  { m: "Bilangan: nilai tempat, operasi hitung cepat, faktor, kelipatan, bilangan prima", x: [BELAJAR + "faktor, kelipatan, dan cara mencari bilangan prima", "Latihan 15 soal di aplikasi", ULANG], t: ["Bilangan"], k: { Bilangan: ["faktor", "kelipatan", "prima", "habis dibagi"] }, n: 15 },
+  { m: "FPB dan KPK, termasuk soal cerita (jadwal berulang, membagi rata)", x: [BELAJAR + "pohon faktor, FPB untuk membagi rata, KPK untuk jadwal yang bertemu lagi", "Latihan 15 soal di aplikasi", ULANG], t: ["Bilangan", "Logika dan Cerita"], k: { Bilangan: ["fpb", "kpk", "persekutuan", "kelipatan", "bersamaan", "bersama-sama"] }, n: 15 },
+  { m: "Pecahan senilai, operasi pecahan, desimal, persen", x: [BELAJAR + "menyamakan penyebut, mengubah pecahan ke desimal dan persen", "Latihan 15 soal di aplikasi", ULANG], t: ["Pecahan"], n: 15 },
+  { m: "Pola bilangan dan pola gambar (hari ringan)", x: [BELAJAR + "mencari aturan pola dengan tabel dan menentukan suku ke-n", "Latihan 10 soal di aplikasi", ULANG], t: ["Pola"], n: 10 },
+  { m: "Bilangan bulat negatif, operasi campuran, rasio dan perbandingan", x: [BELAJAR + "garis bilangan, urutan operasi hitung, model satuan bagian untuk perbandingan", "Latihan 15 soal di aplikasi", ULANG], t: ["Bilangan", "Aljabar Sederhana"], k: { Bilangan: ["negatif", "−", "suhu", "bulat", "perbandingan", "rasio", "garis bilangan"], "Aljabar Sederhana": ["perbandingan", "rasio", "umur", "uang"] }, n: 15 },
+  { m: "Kombinatorika dan logika: mendaftar dengan rapi, aturan perkalian, teka-teki", x: [BELAJAR + "mendaftar semua kemungkinan tanpa terlewat, lalu aturan perkalian", "Latihan 15 soal di aplikasi", ULANG], t: ["Kombinatorika", "Logika dan Cerita"], n: 15 },
+  { m: "Geometri 1: keliling dan luas bangun datar, sudut, simetri lipat dan putar", x: [BELAJAR + "rumus keliling dan luas, jumlah sudut segitiga, sumbu simetri", "Latihan 15 soal di aplikasi", ULANG], t: ["Geometri"], k: { Geometri: ["keliling", "luas", "sudut", "simetri", "segitiga", "persegi"] }, n: 15 },
+  { m: "Geometri 2: bangun gabungan, daerah arsir, lingkaran", x: [BELAJAR + "memotong bangun gabungan, luas arsir, keliling dan luas lingkaran (pi = 22/7 atau 3,14)", "Latihan 15 soal di aplikasi", ULANG], t: ["Geometri"], k: { Geometri: ["arsir", "gabungan", "daerah", "lingkaran", "jari-jari", "diameter"] }, n: 15 },
+  { m: "Geometri 3: kubus dan balok, volume, luas permukaan, jaring-jaring", x: [BELAJAR + "volume dan luas permukaan, menggunting jaring-jaring kubus dari kertas", "Latihan 15 soal di aplikasi", ULANG], t: ["Geometri"], k: { Geometri: ["kubus", "balok", "jaring", "volume", "rusuk", "permukaan"] }, n: 15 },
+  { m: "Pengukuran: satuan panjang, berat, waktu, kecepatan, debit", x: [BELAJAR + "tangga satuan, jarak = kecepatan × waktu, debit = volume ÷ waktu", "Latihan 15 soal di aplikasi", ULANG], t: ["Pengukuran"], n: 15 },
+  { m: "Statistika: tabel, diagram batang dan garis, rata-rata, median, modus (hari ringan)", x: [BELAJAR + "membaca diagram, rata-rata, median, modus", "Latihan 12 soal di aplikasi", ULANG], t: ["Statistika"], n: 12 },
+  { m: "Aljabar sederhana: persamaan lewat soal cerita (model timbangan), lalu kuis campuran", x: [BELAJAR + "kotak kosong sebagai bilangan yang dicari, model timbangan", "Latihan 15 soal di aplikasi", "Ulangi semua soal yang salah selama liburan (kartu Ulangi soal yang salah)"], t: ["Aljabar Sederhana"], n: 15 },
+  { m: "Tes akhir semua silabus", x: ["Pagi: Simulasi OSN-K, 30 soal, 60 menit", "Sore: Simulasi OSN-P, 20 soal isian, 60 menit", "Bandingkan nilai dengan tes awal 21 Des, dan lihat persen per topik di dashboard"], sim: ["OSN-K", "OSN-P"] }
+];

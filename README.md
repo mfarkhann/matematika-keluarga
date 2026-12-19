@@ -78,7 +78,8 @@ Beranda anak menampilkan kartu **Latihan minggu ini** dari rencana belajar OSN 2
 
 - Soal dipilih dari topik minggu itu, lalu disaring dengan tingkat dan kata kunci (misalnya "lingkaran"). Bila hasil saringan kurang dari 3 soal, semua soal topik itu dipakai. Soal yang belum dijawab benar didahulukan, lalu diurutkan dari yang mudah.
 - Minggu "topik terlemah" memakai topik dengan persentase benar terendah (minimal 5 jawaban).
-- Isi rencana ada di `js/rencana-osn.js`. Tanggalnya masih perkiraan dari jadwal OSN 2026. Bila jadwal OSN 2027 berbeda, ubah `MULAI` di file itu.
+- Selama libur sekolah 21 Desember 2026 sampai 3 Januari 2027, kartu itu diganti **Tugas hari ini**: 14 hari yang menutup semua silabus, dengan tes awal (simulasi OSN-K) di hari pertama dan tes akhir (simulasi OSN-K dan OSN-P) di hari terakhir. Hari ditandai ✓ bila latihannya, atau simulasinya pada hari tes, sudah dikerjakan. Dashboard orang tua menampilkan berapa hari yang sudah selesai. Mulai 4 Januari kartu kembali ke rencana mingguan.
+- Isi rencana ada di `js/rencana-osn.js` (`RENCANA` untuk mingguan, `LIBUR` untuk program liburan). Tanggalnya masih perkiraan dari jadwal OSN 2026. Bila jadwal OSN 2027 berbeda, ubah `MULAI` di file itu.
 
 ## G. Catatan
 
