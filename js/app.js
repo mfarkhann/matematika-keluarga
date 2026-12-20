@@ -89,14 +89,23 @@ let CONFIRM = null, CONFIRMB = null;
 let UN = [];
 
 // ---------- data anak ----------
-function applyA(p, id, ok, ts) {
+// Jawaban salah yang dipilih anak disimpan di q[id].j: daftar {a, t}, paling baru di akhir, maksimal JMAX.
+// a = nomor pilihan (0 = A) untuk pilihan ganda, teks untuk isian, null bila tidak dijawab (mis. waktu habis).
+// Jawaban benar tidak perlu disimpan: isinya sama dengan kunci. Dicatat mulai versi 20261220a.
+const JMAX = 3;
+const jwb = a => a === undefined || a === null ? null : typeof a === "number" ? a : String(a).trim().slice(0, 30);
+function applyA(p, id, ok, ts, a) {
   const r = p.q[id] || (p.q[id] = { b: 0, s: 0 });
-  if (ok) r.b++; else { r.s++; r.w = ts; }
+  if (ok) r.b++;
+  else {
+    r.s++; r.w = ts;
+    r.j = (Array.isArray(r.j) ? r.j.filter(x => x && typeof x === "object") : []).concat([{ a: jwb(a), t: ts }]).slice(-JMAX);
+  }
   r.last = ok ? 1 : 0; p.last = ts;
   const k = dayKey(ts), d = p.days[k] || (p.days[k] = { n: 0, k: 0 });
   d.n++; if (ok) d.k++;
 }
-function answer(q, ok) { const ts = Date.now(); applyA(P, q.id, ok, ts); DQ.add(q.id); DD.add(dayKey(ts)); sched(); }
+function answer(q, ok, a) { const ts = Date.now(); applyA(P, q.id, ok, ts, a); DQ.add(q.id); DD.add(dayKey(ts)); sched(); }
 function logSession(e) { P.log.push(e); P.log = P.log.slice(-60); LOGD = true; sched(); }
 function sync(s) { SYNC = s; const e = $id("sync"); if (e) e.textContent = s; }
 function sched() { clearTimeout(ft); ft = setTimeout(flush, 1200); sync("Belum tersimpan"); }
@@ -543,13 +552,13 @@ function show() {
   upd();
   const inp = $id("in"); if (inp && !inp.disabled && a === undefined) inp.focus();
 }
-A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k)); show(); };
-A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v)); show(); };
+A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k), k); show(); };
+A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v), v); show(); };
 A.nxt = () => { if (Z.sm) simSave(Z.i); if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
 // Simulasi: jawaban satu soal disimpan saat anak menekan Lanjut; catatan sesi diperbarui di tiap langkah.
 function simSave(i) {
   if (!Z.sm || Z.rec.has(i)) return;
-  const q = Z.list[i]; answer(q, Z.ans[i] === undefined ? false : cek(q, Z.ans[i])); Z.rec.add(i);
+  const q = Z.list[i]; answer(q, Z.ans[i] === undefined ? false : cek(q, Z.ans[i]), Z.ans[i]); Z.rec.add(i);
   simLog();
 }
 function simLog(st) {
@@ -567,7 +576,7 @@ function fin() {
   if (Z.done) return; Z.done = true; clearInterval(tm);
   const AL = Z.list;
   if (Z.sm) { AL.forEach((q, i) => simSave(i)); simLog(Z.t <= 0 ? "w" : "s"); }
-  else AL.forEach((q, i) => { if (Z.ans[i] === undefined) answer(q, false); });
+  else AL.forEach((q, i) => { if (Z.ans[i] === undefined) answer(q, false, null); });
   const w = AL.filter((q, i) => !cek(q, Z.ans[i])), n = AL.length - w.length, by = {};
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
   if (!Z.sm) logSession({ t: Date.now(), l: Z.label, n: AL.length, k: n, s: Math.round((Date.now() - Z.t0) / 1000), y: "l" });
@@ -687,6 +696,14 @@ let RWK = null, RWN = 20, RWF = { k: "", t: "", u: "banyak" }, RWO = new Set();
 const pernahSalah = q => Object.keys(q || {}).filter(i => q[i] && q[i].s > 0);
 const sdhBenar = r => r.last === 1 || (r.last === undefined && r.b > 0);
 const tglSalah = t => t ? new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "";
+const tglJam = t => t ? new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) + " " + new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".") : "";
+// Teks jawaban anak: pilihan ganda "C. isi pilihan", isian teksnya, null "tidak dijawab".
+function teksJwb(x, a) {
+  if (a === null || a === undefined) return "<i>tidak dijawab</i>";
+  if (x.o && typeof a === "number") return x.o[a] === undefined ? esc("pilihan " + (a + 1)) : "ABCDEFGH"[a] + ". " + x.o[a];
+  return esc(a);
+}
+const pilihan = r => (Array.isArray(r.j) ? r.j.filter(x => x && typeof x === "object" && "a" in x) : []).slice().reverse();
 A.rwBuka = d => { if (!PARENT || !KIDS[d.id]) return; RWK = d.id; RWN = 20; RWO = new Set(); scr = "riwayat"; render(true); window.scrollTo(0, 0); };
 A.rwTutup = () => { RWK = null; scr = "dash"; render(true); };
 A.rwLagi = () => { RWN += 20; render(true); };
@@ -713,18 +730,19 @@ function vRiwayat() {
   list.sort(RWF.u === "baru" ? (a, b) => (q[b].w || 0) - (q[a].w || 0) || byBanyak(a, b) : RWF.u === "topik" ? (a, b) => String(QB[a].t).localeCompare(String(QB[b].t)) || byBanyak(a, b) : byBanyak);
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
   const item = i => {
-    const x = QB[i], r = q[i], ok = sdhBenar(r), w = tglSalah(r.w);
+    const x = QB[i], r = q[i], ok = sdhBenar(r), w = tglSalah(r.w), pj = pilihan(r);
     return `<div class="card rw"><small class="mut">${esc(x.t)} · ${L[x.l] || ""} · ${esc(x.s)}</small>
     <p class="rwst"><span class="tag ${ok ? "ok" : "bad"}">${ok ? "Sekarang sudah benar" : "Masih salah"}</span> <small>Salah ${r.s}× · benar ${r.b || 0}×${w ? " · terakhir salah " + w : ""}</small></p>
     <p class="q">${x.q}</p>${x.g ? `<div class="fig">${x.g}</div>` : ""}
-    <details data-rw="${esc(i)}" ${RWO.has(String(i)) ? "open" : ""}><summary>Jawaban dan pembahasan</summary><div class="exp">Jawaban: ${x.o ? "ABCD"[x.a] + ". " + x.o[x.a] : esc(x.a)}<br>${x.p}</div></details></div>`;
+    ${pj.length ? `<p class="rwj"><b>Jawaban salah ${esc(k.name)}:</b> ${pj.map((y, n) => `<span class="${n ? "mut" : ""}">${teksJwb(x, y.a)} <small class="mut">(${tglJam(y.t)})</small></span>`).join("<br>")}</p>` : ""}
+    <details data-rw="${esc(i)}" ${RWO.has(String(i)) ? "open" : ""}><summary>Kunci dan pembahasan</summary><div class="exp">Kunci: ${x.o ? "ABCD"[x.a] + ". " + x.o[x.a] : esc(x.a)}${pj.length ? `<br>Jawaban salah terakhir ${esc(k.name)}: ${teksJwb(x, pj[0].a)}` : ""}<br>${x.p}</div></details></div>`;
   };
   $.innerHTML = `<div class="top"><div><h1>Soal yang pernah salah</h1><small class="mut">${esc(k.name)} · termasuk yang sekarang sudah benar</small></div><div class="right"><button class="g" data-act="rwTutup">Kembali</button></div></div>
   <div class="stats"><div class="stat"><b>${ada.length}</b><small>pernah salah</small></div><div class="stat"><b>${nSalah}</b><small>masih salah</small></div><div class="stat"><b>${nBenar}</b><small>sekarang sudah benar</small></div></div>
   ${ada.length ? `<div class="card"><label class="field"><b>Tampilkan</b><select id="rwk">${opt("", "Semua", RWF.k)}${opt("salah", "Masih salah", RWF.k)}${opt("benar", "Sekarang sudah benar", RWF.k)}</select></label>
   <label class="field"><b>Topik</b><select id="rwt">${opt("", "Semua topik", RWF.t)}${tops.map(t => opt(t, t, RWF.t)).join("")}</select></label>
   <label class="field"><b>Urutkan</b><select id="rwu">${opt("banyak", "Paling sering salah", RWF.u)}${opt("baru", "Terakhir salah", RWF.u)}${opt("topik", "Topik", RWF.u)}</select></label></div>` : ""}
-  <p class="mut"><small>Tanggal salah terakhir baru dicatat mulai versi 20261219b, jadi soal yang salahnya sebelum itu tampil tanpa tanggal.${hilang ? " " + hilang + " soal tidak ditampilkan karena file soalnya sudah dihapus." : ""}</small></p>
+  <p class="mut"><small>Tanggal salah terakhir baru dicatat mulai versi 20261219b, dan jawaban yang dipilih anak baru dicatat mulai versi 20261220a (maksimal 3 jawaban salah terakhir per soal). Kesalahan sebelum itu tampil tanpa tanggal atau tanpa jawaban anak.${hilang ? " " + hilang + " soal tidak ditampilkan karena file soalnya sudah dihapus." : ""}</small></p>
   ${!ada.length ? `<div class="card"><p class="mut">Belum ada soal yang pernah dijawab salah.</p></div>` : !list.length ? `<div class="card"><p class="mut">Tidak ada soal untuk pilihan ini.</p></div>` : list.slice(0, RWN).map(item).join("")}
   ${list.length > RWN ? `<p class="mut"><small>Menampilkan ${RWN} dari ${list.length} soal.</small></p><button class="g" data-act="rwLagi">Tampilkan 20 lagi</button>` : ""}
   <p><button class="g" data-act="rwTutup">Kembali ke dashboard</button></p>`;
