@@ -1,25 +1,39 @@
 // Lapisan data: semua akses Firebase ada di file ini.
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInAnonymously,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
-  initializeFirestore, persistentLocalCache, persistentSingleTabManager,
-  doc, getDoc, getDocFromServer, setDoc, deleteDoc, collection, onSnapshot
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  initializeFirestore, persistentLocalCache, persistentSingleTabManager, memoryLocalCache,
+  doc, getDoc, getDocFromCache, getDocFromServer, setDoc, deleteDoc, collection, onSnapshot
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 export const configured = () => !!firebaseConfig.apiKey && !/^ISI/.test(firebaseConfig.apiKey);
 
 let auth = null, db = null, authReady = Promise.resolve();
+
+// Mode aman: tanpa cache di perangkat (IndexedDB) dan selalu long polling.
+// Dipakai otomatis bila pemuatan biasa macet di "Menghubungkan…". Berlaku 3 hari, lalu dicoba mode biasa lagi.
+const AMAN_KEY = "mat.aman", AMAN_HARI = 3;
+function bacaAman() {
+  try { const t = +localStorage.getItem(AMAN_KEY); return t > 0 && Date.now() - t < AMAN_HARI * 864e5; } catch (e) { return false; }
+}
+export const aman = bacaAman();
+export function setAman(on) {
+  try { if (on) localStorage.setItem(AMAN_KEY, String(Date.now())); else localStorage.removeItem(AMAN_KEY); } catch (e) { /* abaikan */ }
+}
+
 if (configured()) {
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  // Cache offline: jawaban yang ditulis saat sinyal hilang dikirim otomatis begitu online lagi.
-  db = initializeFirestore(app, {
+  db = initializeFirestore(app, aman ? {
+    localCache: memoryLocalCache(),
+    experimentalForceLongPolling: true
+  } : {
+    // Cache offline: jawaban yang ditulis saat sinyal hilang dikirim otomatis begitu online lagi.
     // Satu tab saja yang memakai cache di perangkat. Tab lain otomatis memakai memori dan langsung ke server.
-    // Mode banyak tab bisa macet di "Menghubungkan…" bila tab lama situs ini masih terbuka di latar belakang.
     localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() }),
     // Beberapa jaringan, filter, atau HP berpengawasan memblokir koneksi streaming. Mode ini otomatis beralih ke long polling.
     experimentalAutoDetectLongPolling: true
@@ -46,9 +60,11 @@ export const logout = () => signOut(auth);
 
 const fam = fid => doc(db, "families", fid);
 
-export async function famInfo(fid) {
-  const s = await getDoc(fam(fid));
-  return s.exists() ? { exists: true, ownerUid: s.data().ownerUid } : { exists: false };
+const infoDari = s => s.exists() ? { exists: true, ownerUid: s.data().ownerUid } : { exists: false };
+export async function famInfo(fid) { return infoDari(await getDoc(fam(fid))); }
+// Hanya dari salinan di perangkat (cepat, tanpa internet). null bila belum pernah tersimpan di perangkat ini.
+export async function famInfoCache(fid) {
+  try { const s = await getDocFromCache(fam(fid)); return s.exists() ? infoDari(s) : null; } catch (e) { return null; }
 }
 export const createFamily = fid =>
   setDoc(fam(fid), { ownerUid: auth.currentUser.uid, createdAt: Date.now() });

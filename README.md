@@ -100,3 +100,5 @@ Beranda anak menampilkan kartu **Latihan minggu ini** dari rencana belajar OSN 2
 - Jika kode keluarga hilang, data lama tidak bisa dibuka lagi. Simpan kodenya.
 - Aturan Firestore dan alur aplikasi diuji dengan backend tiruan, belum dengan emulator Firebase. Setelah setup, cek cepat: (1) tablet anak tidak menampilkan tombol dashboard, (2) kode yang salah ditolak, (3) progres anak muncul di dashboard orang tua.
 - Jika tulisan di tablet tampak lambat saat pertama dibuka, itu normal: font dan Firebase dimuat dari internet.
+- Kode keluarga yang sudah tersimpan di perangkat dicek dari salinan di perangkat, jadi data anak langsung dimuat tanpa menunggu server.
+- Mode aman: bila aplikasi masih di "Menghubungkan…" setelah 20 detik, aplikasi memuat ulang sekali tanpa cache di perangkat dan dengan long polling. Mode ini berlaku 3 hari di perangkat itu, lalu mode biasa dicoba lagi. Selama mode aman, jawaban yang belum terkirim hilang bila aplikasi ditutup tanpa internet. Orang tua bisa mematikannya di dashboard (tombol "Matikan mode aman").

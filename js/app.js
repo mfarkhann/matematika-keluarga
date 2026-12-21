@@ -1,6 +1,6 @@
-import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261220b";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261220b";
+import * as B from "./backend.js?v=20261221a";
+import PUB from "./soal-publik.js?v=20261221a";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261221a";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -37,6 +37,10 @@ const nrm = v => { v = String(v).trim().replace(/\s/g, "").replace(",", "."); if
 const cek = (q, a) => a !== undefined && (q.o ? a === q.a : nrm(a) === nrm(q.a));
 const shuf = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const clone = x => JSON.parse(JSON.stringify(x));
+const ss = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
+};
 const ls = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } },
@@ -83,7 +87,7 @@ rebuild();
 // ---------- state ----------
 let FID = null, KODE = "", KODE_IN = "", PARENT = false, KIDS = {}, READY = false, OFFLINE = false, SLOW = false, ERR = null, MSG = "", MSGB = "";
 let CUR = null, P = null, SYNC = "";
-let scr = "muat", Z = null, tm = null, ft = null, flushing = false, again = false, slowT = null;
+let scr = "muat", Z = null, tm = null, ft = null, flushing = false, again = false, slowT = null, amanT = null, TAHAP = "";
 let DQ = new Set(), DD = new Set(), LOGD = false;
 let CONFIRM = null, CONFIRMB = null;
 let UN = [];
@@ -123,7 +127,7 @@ async function flush() {
   if (ds.length) { patch.days = {}; ds.forEach(k => { patch.days[k] = P.days[k]; }); }
   if (lg) patch.log = P.log;
   let failed = false;
-  try { await B.saveKid(FID, CUR, patch); sync(OFFLINE ? "Tersimpan di perangkat" : "Tersimpan"); }
+  try { await B.saveKid(FID, CUR, patch); sync(!OFFLINE ? "Tersimpan" : B.aman ? "Menunggu internet, jangan tutup aplikasi" : "Tersimpan di perangkat"); }
   catch (e) {
     if (e && e.code === "permission-denied") { sync("Data anak ini tidak bisa disimpan"); }
     else if (e && e.code === "invalid-argument") { sync("Gagal menyimpan: data ditolak (" + String(e.message || "").slice(0, 80) + ")"); }
@@ -137,42 +141,58 @@ window.addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 
 // ---------- masuk keluarga ----------
+function tahap(t) { TAHAP = t; if (scr === "muat" && (SLOW || ERR)) render(true); }
 async function boot() {
   if (!B.configured()) { scr = "setup"; render(true); return; }
   render(true);
   lambat();
+  tahap("menyiapkan akun");
   try { await batas(B.ready(), 8000); } catch (e) { /* lanjut */ }
   KODE = ls.get("mat.kode") || "";
-  if (!KODE) { scr = "kode"; render(true); return; }
+  if (!KODE) { clearTimeout(slowT); clearTimeout(amanT); scr = "kode"; render(true); return; }
   await enter(KODE, true);
 }
 async function enter(kode, silent) {
   try {
     const fid = await B.famId(kode);
-    if (!B.user()) await B.signAnon();
-    let info;
-    try { info = await batas(B.famInfo(fid), 8000); }
-    catch (e) { if (silent && e && e.code === "unavailable") info = { exists: true, ownerUid: null }; else throw e; }
-    if (!info.exists) { ls.del("mat.kode"); KODE = ""; MSG = "Kode keluarga tidak ditemukan. Periksa penulisannya."; scr = "kode"; render(true); return; }
+    tahap("masuk");
+    if (!B.user()) await batas(B.signAnon(), 15000);
+    // Kode yang sudah tersimpan di perangkat ini cukup dicek dari salinan di perangkat (keluarga tidak bisa dihapus),
+    // jadi data anak langsung dimuat tanpa menunggu server.
+    let info = silent ? await batas(B.famInfoCache(fid), 3000).catch(() => null) : null, cek = false;
+    if (!info) {
+      tahap("memeriksa kode keluarga");
+      try { info = await batas(B.famInfo(fid), 8000); }
+      catch (e) { if (silent && e && e.code === "unavailable") { info = { exists: true, ownerUid: null }; cek = true; } else throw e; }
+    }
+    if (!info.exists) { ls.del("mat.kode"); KODE = ""; MSG = "Kode keluarga tidak ditemukan. Periksa penulisannya."; clearTimeout(slowT); clearTimeout(amanT); scr = "kode"; render(true); return; }
     unsub();
     FID = fid; KODE = kode; ls.set("mat.kode", kode); MSG = "";
-    const u = B.user();
-    PARENT = !!(u && !u.isAnonymous && info.ownerUid && u.uid === info.ownerUid);
+    PARENT = isOwner(info);
     READY = false; SLOW = false; ERR = null; scr = "muat"; render(true);
+    tahap("mengambil data anak");
     subscribe();
+    // Server belum menjawab tadi: cek lagi di belakang layar supaya tombol dashboard orang tua tetap muncul.
+    if (cek) B.famInfo(fid).then(i => { if (FID === fid && i.exists && isOwner(i) !== PARENT) { PARENT = isOwner(i); render(false); } }).catch(() => {});
   } catch (e) { MSG = errText(e); scr = silent ? "muat" : "kode"; ERR = silent ? (e && e.code) || "error" : null; render(true); }
 }
+function isOwner(info) { const u = B.user(); return !!(u && !u.isAnonymous && info && info.ownerUid && u.uid === info.ownerUid); }
 // Bila masih di layar "Menghubungkan…" setelah 10 detik, tampilkan tombol bantuan.
-function lambat() { clearTimeout(slowT); slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000); }
-function unsub() { UN.forEach(f => { try { f(); } catch (e) { /* abaikan */ } }); UN = []; clearTimeout(slowT); }
+// Setelah 20 detik, muat ulang sekali dalam mode aman (tanpa cache di perangkat, long polling).
+function lambat() {
+  clearTimeout(slowT); clearTimeout(amanT);
+  slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000);
+  amanT = setTimeout(() => { if (scr === "muat" && !READY && !B.aman && !ss.get("mat.cobaAman")) { ss.set("mat.cobaAman", "1"); B.setAman(true); location.reload(); } }, 20000);
+}
+function unsub() { UN.forEach(f => { try { f(); } catch (e) { /* abaikan */ } }); UN = []; clearTimeout(slowT); clearTimeout(amanT); }
 function subscribe() {
   UN.push(B.watchKids(FID, (list, fromCache) => {
     KIDS = {}; list.forEach(k => { if (okId(k.id)) KIDS[k.id] = k.data; });
     OFFLINE = fromCache;
-    if (!READY) { READY = true; clearTimeout(slowT); onReady(); }
+    if (!READY) { READY = true; clearTimeout(slowT); clearTimeout(amanT); onReady(); }
     else refreshP();
     if (scr !== "home") render(false);
-  }, e => { ERR = (e && e.code) || "error"; clearTimeout(slowT); if (scr === "muat") render(true); }));
+  }, e => { ERR = (e && e.code) || "error"; MSG = errText(e); clearTimeout(slowT); if (scr === "muat") render(true); }));
   UN.push(B.watchBank(FID, list => {
     const f = list.find(b => b.id === FINAL_DOC);
     FIN_ON = f && Array.isArray(f.data.items) ? f.data.items.filter(x => typeof x === "string") : [];
@@ -318,6 +338,9 @@ function render(force) {
   }
 }
 A.muatUlang = () => location.reload();
+// Dari layar "Menghubungkan…": muat ulang dalam mode aman.
+A.muatAman = () => { B.setAman(true); location.reload(); };
+A.amanOff = () => { B.setAman(false); location.reload(); };
 A.kePilih = () => { ls.del("mat.anak"); CUR = null; P = null; scr = "pilih"; render(true); };
 const note = () => MSG ? `<div class="note" role="alert">${esc(MSG)}</div>` : "";
 function warn(t) { const e = $id("w"); if (e) e.textContent = t; }
@@ -328,7 +351,9 @@ function vSetup() {
 function vMuat() {
   const bad = ERR ? `<div class="note" role="alert">Penyimpanan tidak bisa dibuka (${esc(ERR)}). ${esc(MSG)}</div>` : "";
   $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut" role="status">Menghubungkan…</p>${bad}
-  ${(SLOW || ERR) ? `<div class="card"><p>Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini.</p><button data-act="muatUlang">Muat ulang</button><button class="g" data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
+  ${(SLOW || ERR) ? `<div class="card"><p>Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini.</p>
+  <p class="mut"><small>Langkah sekarang: ${esc(TAHAP || "memulai")}${B.aman ? " · mode aman" : ""}</small></p>
+  ${B.aman ? `<button data-act="muatUlang">Muat ulang</button>` : `<button data-act="muatAman">Muat ulang (mode aman)</button>`}<button class="g" data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
 }
 function vKode() {
   $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut">Masukkan kode keluarga untuk mulai. Minta kodenya ke orang tua.</p>${note()}
@@ -608,7 +633,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261220b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261221a${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button>${B.aman ? ` <button class="g" data-act="amanOff"><small>Matikan mode aman</small></button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${finDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
