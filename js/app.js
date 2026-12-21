@@ -1,6 +1,6 @@
 import * as B from "./backend.js";
-import PUB from "./soal-publik.js?v=20261220a";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261220a";
+import PUB from "./soal-publik.js?v=20261220b";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261220b";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -358,7 +358,9 @@ function vPilih() {
 const benar = id => { const r = P && P.q[id]; return !!r && (r.last === 1 || (r.last === undefined && r.b > 0)); };
 // Pilihan "hanya soal yang belum benar" disimpan di perangkat ini.
 let SIMB = ls.get("mat.simBelum") === "1";
-function simList(s, belum) { return Q.filter(q => (!s.src || String(q.s).indexOf(s.src) === 0) && (!s.tipe || (s.tipe === "isian") === !q.o) && (!belum || !benar(q.id))); }
+// Soal latihan harian liburan (punya "h" = hari ke-) baru muncul di latihan lain setelah harinya tiba.
+const tersedia = q => !q.h || q.h <= lbNow();
+function simList(s, belum) { return Q.filter(q => tersedia(q) && (!s.src || String(q.s).indexOf(s.src) === 0) && (!s.tipe || (s.tipe === "isian") === !q.o) && (!belum || !benar(q.id))); }
 function simRow(s, i) {
   const all = simList(s).length, c = SIMB ? simList(s, true).length : all;
   const info = `${all && !c ? "" : (Math.min(s.n, c) || s.n) + " soal · "}${s.m} menit · ${esc(s.cat)}`;
@@ -393,7 +395,7 @@ const teksSoal = q => String(q.q || "").replace(/<[^>]*>/g, " ").toLowerCase();
 function rnList(w) {
   let out = [];
   rnTopik(w).t.forEach(tp => {
-    let base = Q.filter(q => q.t === tp && (!w.y || (w.y === "isian") === !q.o));
+    let base = Q.filter(q => q.t === tp && tersedia(q) && (!w.y || (w.y === "isian") === !q.o));
     if (w.l) { const f = base.filter(q => w.l.includes(q.l)); if (f.length >= 3) base = f; }
     const kw = w.k && w.k[tp];
     if (kw) { const f = base.filter(q => { const s = teksSoal(q); return kw.some(k => s.indexOf(k) >= 0); }); if (f.length >= 3) base = f; }
@@ -430,7 +432,7 @@ const lbAktif = () => lbNow() <= LIBUR.length;
 function lbStatus(i, log) {
   const h = LIBUR[i - 1], k = dayKey(lbTgl(i)), lg = (log || []).filter(l => l && !Array.isArray(l));
   const lat = h.t ? lg.filter(l => String(l.l || "").indexOf("Hari " + i + " ·") === 0) : [];
-  const sims = (h.sim || []).map(nm => lg.filter(l => l.y === "s" && dayKey(l.t) === k && String(l.l || "").indexOf(nm) === 0 && (l.st === "s" || l.st === "w")));
+  const sims = (h.sim || []).map(nm => lg.filter(l => l.y === "s" && dayKey(l.t) === k && String(l.l || "").indexOf(nm) >= 0 && (l.st === "s" || l.st === "w")));
   const selesai = (!h.t || lat.length > 0) && sims.every(x => x.length > 0);
   return { lat: lat, sims: sims, selesai: selesai };
 }
@@ -438,8 +440,8 @@ function lbCard() {
   const now = lbNow(), N = LIBUR.length, i = RD || Math.min(Math.max(now, 1), N), h = LIBUR[i - 1];
   const tgl = lbTgl(i).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" });
   const kap = i === now ? "Hari ini" : now < 1 && i === 1 ? "Mulai" : i < now ? "Sudah lewat" : "Akan datang";
-  const st = lbStatus(i, P.log), list = h.t ? rnList(h) : [], n = h.n || 15;
-  const ok = list.filter(q => benar(q.id)).length;
+  const st = lbStatus(i, P.log), D = lbSoal(i), list = h.t ? (D.length ? D : rnList(h)) : [], n = h.n || 15;
+  const ok = list.filter(q => benar(q.id)).length, baru = D.filter(q => !P.q[q.id]).length;
   const done = [];
   if (h.t && st.lat.length) { const l = st.lat[st.lat.length - 1]; done.push("Latihan sudah dikerjakan (" + l.k + "/" + l.n + " benar)"); }
   (h.sim || []).forEach((nm, j) => { const x = st.sims[j]; if (x.length) { const l = x[x.length - 1]; done.push("Simulasi " + nm + ": " + l.k + "/" + l.n + " benar"); } });
@@ -449,12 +451,37 @@ function lbCard() {
   <p><b>${esc(h.m)}</b></p>
   <ol class="tugas">${h.x.map(t => `<li>${esc(t)}</li>`).join("")}</ol>
   ${done.length ? `<p class="mut"><small>${done.map(esc).join(" · ")}</small></p>` : ""}
-  ${h.t ? (list.length ? `<p class="mut"><small>${esc(rnTopik(h).t.join(", "))} · ${ok} dari ${list.length} soal sudah benar</small></p><button data-act="lbLat" data-i="${i}">Latihan ${Math.min(n, list.length)} soal</button>` : `<p class="mut"><small>Belum ada soal untuk materi ini. Orang tua bisa mengunggahnya di dashboard.</small></p>`) : ""}
-  ${(h.sim || []).map(nm => { const si = simIdx(nm); return si >= 0 ? `<button ${h.t ? `class="g" ` : ""}data-act="sim" data-i="${si}">Simulasi ${esc(nm)}</button>` : ""; }).join("")}
+  ${h.t ? (list.length ? `<p class="mut"><small>${esc(rnTopik(h).t.join(", "))} · ${D.length ? D.length + " soal khusus hari ini, " + baru + " belum pernah dikerjakan" : ok + " dari " + list.length + " soal sudah benar"}</small></p><button data-act="lbLat" data-i="${i}">Latihan ${Math.min(n, list.length)} soal</button>` : `<p class="mut"><small>Belum ada soal untuk materi ini. Orang tua bisa mengunggahnya di dashboard.</small></p>`) : ""}
+  ${(h.sim || []).map(nm => lbSimBtn(h, i, nm, now)).join("")}
   ${nav}</div>`;
 }
 A.lbGo = d => { const k = +d.d, N = LIBUR.length, cur = RD || Math.min(Math.max(lbNow(), 1), N); RD = k === 0 ? 0 : Math.min(Math.max(cur + k, 1), N); if (RD === lbNow()) RD = 0; render(true); };
-A.lbLat = d => { const i = +d.i, h = LIBUR[i - 1]; if (!h || !h.t) return; start(rnPilih(rnList(h), h.n || 15), false, 0, "Hari " + i + " · " + h.t.join(", ")); };
+// Soal khusus hari itu (dari file osn-liburan): yang belum pernah dikerjakan dulu, lalu yang belum benar.
+// Bila kurang, ditambah dari soal lain yang cocok dengan materinya.
+const lbSoal = i => Q.filter(q => q.h === i);
+A.lbLat = d => {
+  const i = +d.i, h = LIBUR[i - 1]; if (!h || !h.t) return;
+  const n = h.n || 15, D = lbSoal(i);
+  let pick = shuf(D.filter(q => !P.q[q.id])).concat(shuf(D.filter(q => P.q[q.id] && !benar(q.id))), shuf(D.filter(q => benar(q.id)))).slice(0, n);
+  if (pick.length < n) { const ada = new Set(pick.map(q => q.id)); pick = pick.concat(rnPilih(rnList(h).filter(q => !ada.has(q.id)), n - pick.length)); }
+  start(pick.sort((a, b) => a.l - b.l), false, 0, "Hari " + i + " · " + h.t.join(", "));
+};
+// Hari tes akhir: bila ada soal final OSN yang belum pernah dikerjakan, tes memakai soal itu (tanpa pembahasan, anak hanya melihat nilai).
+// Soal final baru bisa dibuka mulai tanggal hari itu, dan tidak perlu dicentang dulu di dashboard.
+function lbSimBtn(h, i, nm, now) {
+  const cls = h.t ? `class="g" ` : "";
+  const f = h.final ? FINALS.find(x => x.k === nm) : null, baru = f ? finBaru(f).length : 0;
+  if (f && baru) return now >= i ? `<button ${cls}data-act="lbFin" data-k="${esc(nm)}">Tes akhir ${esc(nm)} (soal baru)</button>` : `<p class="mut"><small>Tes akhir ${esc(nm)}: ${baru} soal baru siap, terbuka ${esc(tglPendek(lbTgl(i)))}.</small></p>`;
+  const si = simIdx(nm);
+  return si >= 0 ? `<button ${cls}data-act="sim" data-i="${si}">Simulasi ${esc(nm)}</button>` : "";
+}
+A.lbFin = d => {
+  const i = LIBUR.findIndex(x => x.final) + 1, f = FINALS.find(x => x.k === d.k);
+  if (!i || !f || lbNow() < i) return;
+  const list = finBaru(f).slice(0, f.n);
+  if (!list.length) { warn("Belum ada soal tes akhir yang baru."); return; }
+  start(shuf(list), true, finMenit(f, list.length) * 60, "Simulasi Final · " + f.nama + " (tes akhir liburan)", true);
+};
 A.rnGo = d => { const k = +d.d, N = RENCANA.length, cur = RW || Math.min(Math.max(rnNow(), 1), N + 1); RW = k === 0 ? 0 : Math.min(Math.max(cur + k, 1), N); if (RW === rnNow()) RW = 0; render(true); };
 A.rnLat = d => { const i = +d.i, w = RENCANA[i - 1]; if (!w) return; const tp = rnTopik(w); start(rnPilih(rnList(w), w.n || 10), false, 0, "Rencana M" + i + " · " + (tp.lemah || (tp.t.length > 4 ? "Semua topik" : tp.t.join(", ")))); };
 
@@ -510,7 +537,7 @@ function start(list, sm, t, label, final) {
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
 }
-A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
+A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => tersedia(q) && (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
 A.sim = d => { const s = SIMS[+d.i], l = simList(s, SIMB); if (SIMB && !l.length) { warn("Semua soal simulasi ini sudah dijawab benar."); return; } start(shuf(l).slice(0, s.n), true, s.m * 60, s.nama + (SIMB ? " (belum benar)" : "")); };
 A.ulang = () => start(shuf(Q.filter(q => P.q[q.id] && P.q[q.id].last === 0)), false, 0, "Ulangi soal salah");
 A.goHome = () => { clearInterval(tm); if (Z && Z.sm && !Z.done && Z.ans.some(x => x !== undefined)) finEarly(); Z = null; scr = "home"; flush(); render(true); };
@@ -581,7 +608,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261220a</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261220b</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${finDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}

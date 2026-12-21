@@ -49,7 +49,8 @@ export const RENCANA = [
 
 // Program liburan intensif: 14 hari, 21 Des 2026 sampai 3 Jan 2027. Semua silabus selesai dan diukur ulang di hari terakhir.
 // Selama tanggal ini beranda menampilkan "Tugas hari ini"; mulai 4 Jan kembali ke rencana mingguan (Minggu 3).
-// Isi tiap hari sama dengan rencana mingguan, ditambah x = daftar tugas dan sim = daftar simulasi hari itu.
+// Isi tiap hari sama dengan rencana mingguan, ditambah x = daftar tugas, sim = daftar simulasi hari itu,
+// dan final = tes memakai soal final baru (file final-osn-liburan) bila sudah diunggah.
 export const LIBUR_MULAI = "2026-12-21";
 const BELAJAR = "Belajar konsep 20 menit bersama orang tua: ";
 const ULANG = "Ulangi soal yang salah, lalu tulis 1 hal baru yang dipelajari hari ini";
@@ -67,5 +68,5 @@ export const LIBUR = [
   { m: "Pengukuran: satuan panjang, berat, waktu, kecepatan, debit", x: [BELAJAR + "tangga satuan, jarak = kecepatan × waktu, debit = volume ÷ waktu", "Latihan 15 soal di aplikasi", ULANG], t: ["Pengukuran"], n: 15 },
   { m: "Statistika: tabel, diagram batang dan garis, rata-rata, median, modus (hari ringan)", x: [BELAJAR + "membaca diagram, rata-rata, median, modus", "Latihan 12 soal di aplikasi", ULANG], t: ["Statistika"], n: 12 },
   { m: "Aljabar sederhana: persamaan lewat soal cerita (model timbangan), lalu kuis campuran", x: [BELAJAR + "kotak kosong sebagai bilangan yang dicari, model timbangan", "Latihan 15 soal di aplikasi", "Ulangi semua soal yang salah selama liburan (kartu Ulangi soal yang salah)"], t: ["Aljabar Sederhana"], n: 15 },
-  { m: "Tes akhir semua silabus", x: ["Pagi: Simulasi OSN-K, 30 soal, 60 menit", "Sore: Simulasi OSN-P, 20 soal isian, 60 menit", "Bandingkan nilai dengan tes awal 21 Des, dan lihat persen per topik di dashboard"], sim: ["OSN-K", "OSN-P"] }
+  { m: "Tes akhir semua silabus", x: ["Pagi: Simulasi OSN-K, 30 soal, 60 menit", "Sore: Simulasi OSN-P, 20 soal isian, 60 menit", "Bandingkan nilai dengan tes awal 21 Des, dan lihat persen per topik di dashboard"], sim: ["OSN-K", "OSN-P"], final: true }
 ];
