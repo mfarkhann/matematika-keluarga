@@ -1,6 +1,6 @@
-import * as B from "./backend.js?v=20261221a";
-import PUB from "./soal-publik.js?v=20261221a";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261221a";
+import * as B from "./backend.js?v=20261221b";
+import PUB from "./soal-publik.js?v=20261221b";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261221b";
 
 // ---------- konfigurasi ----------
 const L = ["", "Mudah", "Sedang", "Sulit"];
@@ -633,7 +633,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261221a${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button>${B.aman ? ` <button class="g" data-act="amanOff"><small>Matikan mode aman</small></button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261221b${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button>${B.aman ? ` <button class="g" data-act="amanOff"><small>Matikan mode aman</small></button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${finDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
