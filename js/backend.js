@@ -20,7 +20,9 @@ const AMAN_KEY = "mat.aman", AMAN_HARI = 3;
 function bacaAman() {
   try { const t = +localStorage.getItem(AMAN_KEY); return t > 0 && Date.now() - t < AMAN_HARI * 864e5; } catch (e) { return false; }
 }
-export const aman = bacaAman();
+// Saat dibuka tanpa internet, mode aman tidak dipakai: tanpa cache di perangkat, data anak dan soal tidak bisa dibuka offline.
+export const offlineAwal = typeof navigator !== "undefined" && navigator.onLine === false;
+export const aman = bacaAman() && !offlineAwal;
 export function setAman(on) {
   try { if (on) localStorage.setItem(AMAN_KEY, String(Date.now())); else localStorage.removeItem(AMAN_KEY); } catch (e) { /* abaikan */ }
 }
@@ -69,14 +71,17 @@ export async function famInfoCache(fid) {
 export const createFamily = fid =>
   setDoc(fam(fid), { ownerUid: auth.currentUser.uid, createdAt: Date.now() });
 
+// cb(daftar, dariCache, adaTulisanTertunda)
 const watch = (ref, cb, err) =>
-  onSnapshot(ref, { includeMetadataChanges: true }, s => cb(s.docs.map(d => ({ id: d.id, data: d.data() })), s.metadata.fromCache),
+  onSnapshot(ref, { includeMetadataChanges: true }, s => cb(s.docs.map(d => ({ id: d.id, data: d.data() })), s.metadata.fromCache, s.metadata.hasPendingWrites),
     e => { if (err) err(e); });
 
 export const watchKids = (fid, cb, err) => watch(collection(db, "families", fid, "kids"), cb, err);
 export const watchBank = (fid, cb, err) => watch(collection(db, "families", fid, "bank"), cb, err);
 
 export const createKid = (fid, id, data) => setDoc(doc(db, "families", fid, "kids", id), data);
+// Catatan: janji (Promise) dari setDoc baru selesai setelah server menerima tulisan. Saat offline janji ini menunggu,
+// sedangkan tulisannya sudah tersimpan di antrean cache perangkat dan dikirim otomatis saat online.
 export const saveKid = (fid, id, patch) => setDoc(doc(db, "families", fid, "kids", id), patch, { merge: true });
 export const deleteKid = (fid, id) => deleteDoc(doc(db, "families", fid, "kids", id));
 

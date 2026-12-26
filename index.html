@@ -6,15 +6,24 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>Latihan Matematika</title>
+<!-- PWA: bisa dipasang di layar utama dan dibuka tanpa internet (lihat sw.js). -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4338ca">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Matematika">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <!-- Font tidak menahan tampilan: bila Google Fonts lambat, halaman tetap tampil dengan font bawaan. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=20261221b">
+<link rel="stylesheet" href="style.css?v=20261226a">
 </head>
 <body>
+<div id="net" class="net" role="status" hidden></div>
 <div id="app"><p class="mut">Memuat…</p></div>
 <noscript>Aplikasi ini membutuhkan JavaScript.</noscript>
-<script type="module" src="js/app.js?v=20261221b"></script>
+<script type="module" src="js/app.js?v=20261226a"></script>
 </body>
 </html>
