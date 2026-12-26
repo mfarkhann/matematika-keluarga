@@ -1,8 +1,10 @@
-import * as B from "./backend.js?v=20261221b";
-import PUB from "./soal-publik.js?v=20261221b";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261221b";
+import * as B from "./backend.js?v=20261226a";
+import PUB from "./soal-publik.js?v=20261226a";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261226a";
 
 // ---------- konfigurasi ----------
+// Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
+const VERSI = "20261226a";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -86,8 +88,8 @@ rebuild();
 
 // ---------- state ----------
 let FID = null, KODE = "", KODE_IN = "", PARENT = false, KIDS = {}, READY = false, OFFLINE = false, SLOW = false, ERR = null, MSG = "", MSGB = "";
-let CUR = null, P = null, SYNC = "";
-let scr = "muat", Z = null, tm = null, ft = null, flushing = false, again = false, slowT = null, amanT = null, TAHAP = "";
+let CUR = null, P = null, SYNC = "", UPD = false;
+let scr = "muat", Z = null, tm = null, ft = null, slowT = null, amanT = null, TAHAP = "";
 let DQ = new Set(), DD = new Set(), LOGD = false;
 let CONFIRM = null, CONFIRMB = null;
 let UN = [];
@@ -113,12 +115,72 @@ function answer(q, ok, a) { const ts = Date.now(); applyA(P, q.id, ok, ts, a); D
 function logSession(e) { P.log.push(e); P.log = P.log.slice(-60); LOGD = true; sched(); }
 function sync(s) { SYNC = s; const e = $id("sync"); if (e) e.textContent = s; }
 function sched() { clearTimeout(ft); ft = setTimeout(flush, 1200); sync("Belum tersimpan"); }
-async function flush() {
+const offline = () => navigator.onLine === false;
+
+// ---------- antrean jawaban di HP ----------
+// Setiap kiriman jawaban juga disalin ke localStorage sampai server menerimanya. Firestore sendiri sudah mengantre
+// tulisan di cache perangkat, tetapi salinan ini menjaga jawaban di mode aman (tanpa cache), di tab kedua,
+// dan bila aplikasi ditutup sebelum sempat tersambung internet. Saat profil anak dibuka lagi, salinan yang lebih baru
+// dari data server dikirim ulang (lihat pakaiAntre).
+// Bentuk: { "<fid>/<id anak>": { n, last, q: {...}, days: {...}, log? } }
+const ANTRE = "mat.antre";
+let SEQ = Date.now(), PEND = 0;
+function antreAll() { try { const a = JSON.parse(ls.get(ANTRE) || "{}"); return a && typeof a === "object" ? a : {}; } catch (e) { return {}; } }
+function antreSet(all) { if (Object.keys(all).length) ls.set(ANTRE, JSON.stringify(all)); else ls.del(ANTRE); net(); }
+function antreTambah(key, patch, n) {
+  const all = antreAll(), a = all[key] || (all[key] = { q: {}, days: {} });
+  a.n = n; a.last = patch.last;
+  if (patch.q) a.q = Object.assign(a.q || {}, patch.q);
+  if (patch.days) a.days = Object.assign(a.days || {}, patch.days);
+  if (patch.log) a.log = patch.log;
+  antreSet(all);
+}
+// Server sudah menerima tulisan ke-n. Tulisan diterima berurutan, jadi bila n yang terakhir, semua sudah terkirim.
+function antreSelesai(key, n) { const all = antreAll(); if (all[key] && (n == null || all[key].n === n)) { delete all[key]; antreSet(all); } }
+// Salinan data anak yang terakhir diterima dari server, juga di localStorage. Dipakai saat HP offline dan cache
+// Firestore di HP lebih lama (mis. setelah memakai mode aman, yang tidak menyimpan cache di HP).
+const SALIN = "mat.salinan";
+function salinSimpan(id) {
+  if (!FID || !id || !KIDS[id]) return;
+  try { ls.set(SALIN, JSON.stringify({ k: FID + "/" + id, d: KIDS[id] })); } catch (e) { /* abaikan */ }
+}
+function salinBaca(id) {
+  try { const s = JSON.parse(ls.get(SALIN) || "null"); return s && s.k === FID + "/" + id && s.d && typeof s.d === "object" ? s.d : null; } catch (e) { return null; }
+}
+// Data anak yang paling baru: dari Firestore (server atau cache), atau salinan di localStorage bila lebih baru.
+function dataAnak(id) { const sl = salinBaca(id), k = KIDS[id]; return sl && (sl.last || 0) > ((k && k.last) || 0) ? sl : k; }
+const antreAda = () => Object.keys(antreAll()).some(k => k.indexOf(FID + "/") === 0);
+// Data dari server (bukan cache, tanpa tulisan tertunda) sudah memuat jawaban di salinan: salinan dihapus.
+function antreCek(fromCache, pending) {
+  if (fromCache || pending || !FID) return;
+  const all = antreAll(); let ubah = false;
+  Object.keys(all).forEach(k => {
+    const [f, id] = k.split("/");
+    if (f === FID && KIDS[id] && (KIDS[id].last || 0) >= (all[k].last || 0) && !(id === CUR && PEND)) { delete all[k]; ubah = true; }
+  });
+  if (ubah) antreSet(all);
+}
+// Saat profil dibuka: jawaban di salinan yang belum ada di data (server atau cache) dimasukkan lagi dan dikirim.
+function pakaiAntre(id) {
+  const a = antreAll()[FID + "/" + id];
+  if (!a || !P || !((a.last || 0) > (P.last || 0))) return;
+  Object.keys(a.q || {}).forEach(k => { if (a.q[k] && typeof a.q[k] === "object") { P.q[k] = a.q[k]; DQ.add(k); } });
+  Object.keys(a.days || {}).forEach(k => { if (a.days[k] && typeof a.days[k] === "object") { P.days[k] = a.days[k]; DD.add(k); } });
+  if (Array.isArray(a.log)) { P.log = norm({ log: a.log }).log; LOGD = true; }
+  P.last = a.last;
+  sched();
+}
+function status() {
+  if (PEND) sync(offline() || OFFLINE ? "Tersimpan di HP, dikirim saat online" : "Mengirim…");
+  else if (!DQ.size && !DD.size && !LOGD && SYNC) sync("Tersimpan");
+  net();
+}
+// Mengirim jawaban yang belum terkirim. Tidak menunggu jawaban server: saat offline, tulisan masuk antrean di HP
+// dan langsung bisa disusul tulisan berikutnya.
+function flush() {
   clearTimeout(ft);
   if (!FID || !CUR || !P) return;
-  if (flushing) { again = true; return; }
-  if (!DQ.size && !LOGD) return;
-  flushing = true; sync("Menyimpan…");
+  if (!DQ.size && !DD.size && !LOGD) return;
   const qs = [...DQ], ds = [...DD], lg = LOGD;
   DQ.clear(); DD.clear(); LOGD = false;
   // Peta kosong jangan ikut dikirim: pada setDoc merge, peta kosong MENIMPA isi lama (q atau days jadi kosong).
@@ -126,18 +188,24 @@ async function flush() {
   if (qs.length) { patch.q = {}; qs.forEach(id => { patch.q[id] = P.q[id]; }); }
   if (ds.length) { patch.days = {}; ds.forEach(k => { patch.days[k] = P.days[k]; }); }
   if (lg) patch.log = P.log;
-  let failed = false;
-  try { await B.saveKid(FID, CUR, patch); sync(!OFFLINE ? "Tersimpan" : B.aman ? "Menunggu internet, jangan tutup aplikasi" : "Tersimpan di perangkat"); }
-  catch (e) {
-    if (e && e.code === "permission-denied") { sync("Data anak ini tidak bisa disimpan"); }
-    else if (e && e.code === "invalid-argument") { sync("Gagal menyimpan: data ditolak (" + String(e.message || "").slice(0, 80) + ")"); }
-    else { failed = true; qs.forEach(i => DQ.add(i)); ds.forEach(k => DD.add(k)); if (lg) LOGD = true; sync("Belum tersimpan, mencoba lagi"); }
-  }
-  flushing = false;
-  if (failed) ft = setTimeout(flush, 8000);
-  else if (again || DQ.size || LOGD) { again = false; flush(); }
+  const fid = FID, kid = CUR, key = fid + "/" + kid, n = ++SEQ;
+  antreTambah(key, patch, n);
+  PEND++; status();
+  B.saveKid(fid, kid, patch).then(() => { PEND--; antreSelesai(key, n); status(); }, e => {
+    PEND--;
+    if (e && (e.code === "permission-denied" || e.code === "invalid-argument")) {
+      // Ditolak server: mengirim ulang tidak akan berhasil, jadi salinannya dibuang.
+      antreSelesai(key, null);
+      sync(e.code === "permission-denied" ? "Data anak ini tidak bisa disimpan" : "Gagal menyimpan: data ditolak (" + String(e.message || "").slice(0, 80) + ")");
+      net(); return;
+    }
+    if (FID === fid && CUR === kid) { qs.forEach(i => DQ.add(i)); ds.forEach(k => DD.add(k)); if (lg) LOGD = true; }
+    sync("Belum tersimpan, mencoba lagi"); ft = setTimeout(flush, 8000); net();
+  });
 }
 window.addEventListener("pagehide", flush);
+window.addEventListener("online", () => { status(); flush(); });
+window.addEventListener("offline", status);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 
 // ---------- masuk keluarga ----------
@@ -182,13 +250,16 @@ function isOwner(info) { const u = B.user(); return !!(u && !u.isAnonymous && in
 function lambat() {
   clearTimeout(slowT); clearTimeout(amanT);
   slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000);
-  amanT = setTimeout(() => { if (scr === "muat" && !READY && !B.aman && !ss.get("mat.cobaAman")) { ss.set("mat.cobaAman", "1"); B.setAman(true); location.reload(); } }, 20000);
+  // Tanpa internet, mode aman tidak membantu (justru tidak bisa membuka data dari HP), jadi tidak dipakai.
+  amanT = setTimeout(() => { if (scr === "muat" && !READY && !B.aman && !offline() && !ss.get("mat.cobaAman")) { ss.set("mat.cobaAman", "1"); B.setAman(true); location.reload(); } }, 20000);
 }
 function unsub() { UN.forEach(f => { try { f(); } catch (e) { /* abaikan */ } }); UN = []; clearTimeout(slowT); clearTimeout(amanT); }
 function subscribe() {
-  UN.push(B.watchKids(FID, (list, fromCache) => {
+  UN.push(B.watchKids(FID, (list, fromCache, pending) => {
     KIDS = {}; list.forEach(k => { if (okId(k.id)) KIDS[k.id] = k.data; });
     OFFLINE = fromCache;
+    antreCek(fromCache, pending);
+    if (!fromCache && CUR) salinSimpan(CUR);
     if (!READY) { READY = true; clearTimeout(slowT); clearTimeout(amanT); onReady(); }
     else refreshP();
     if (scr !== "home") render(false);
@@ -208,10 +279,10 @@ function onReady() {
   const r = ls.get("mat.anak");
   if (r && KIDS[r]) pilih(r); else { scr = "pilih"; render(true); }
 }
-function refreshP() { if (CUR && KIDS[CUR] && !DQ.size && !LOGD && !flushing && !Z) P = norm(clone(KIDS[CUR])); }
+function refreshP() { if (CUR && KIDS[CUR] && !DQ.size && !DD.size && !LOGD && !PEND && !Z) P = norm(clone(dataAnak(CUR))); }
 function pilih(id) {
   if (!KIDS[id]) return;
-  CUR = id; P = norm(clone(KIDS[id])); DQ.clear(); DD.clear(); LOGD = false; ls.set("mat.anak", id); sync(""); scr = "home"; render(true);
+  CUR = id; P = norm(clone(dataAnak(id))); DQ.clear(); DD.clear(); LOGD = false; ls.set("mat.anak", id); sync(""); pakaiAntre(id); scr = "home"; render(true);
 }
 
 // ---------- aksi (delegasi event) ----------
@@ -280,7 +351,10 @@ A.addKid = async () => {
   if (Object.values(KIDS).some(k => String(k.name).toLowerCase() === name.toLowerCase())) { m.textContent = "Nama itu sudah ada. Pilih dari daftar di atas."; return; }
   const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   m.textContent = "Menyimpan…";
-  try { await B.createKid(FID, id, blank(name)); KIDS[id] = KIDS[id] || blank(name); pilih(id); }
+  const w = B.createKid(FID, id, blank(name));
+  // Tanpa internet, profil tersimpan di HP dan dikirim nanti; tidak perlu menunggu server.
+  if (offline()) { w.catch(() => {}); KIDS[id] = KIDS[id] || blank(name); pilih(id); return; }
+  try { await w; KIDS[id] = KIDS[id] || blank(name); pilih(id); }
   catch (e) { m.textContent = errText(e); }
 };
 A.delAsk = d => { CONFIRM = d.id; render(true); };
@@ -330,6 +404,7 @@ A.bankDel = async d => { try { await B.delBank(FID, d.id); } catch (e) { MSGB = 
 function typing() { const a = document.activeElement; return !!a && a.tagName === "INPUT"; }
 function render(force) {
   if (!force && (Z || typing())) return;
+  net();
   try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, riwayat: vRiwayat })[scr](); }
   catch (e) {
     // Jangan diam-diam macet: tampilkan pesan galat dan jalan keluar.
@@ -351,7 +426,7 @@ function vSetup() {
 function vMuat() {
   const bad = ERR ? `<div class="note" role="alert">Penyimpanan tidak bisa dibuka (${esc(ERR)}). ${esc(MSG)}</div>` : "";
   $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut" role="status">Menghubungkan…</p>${bad}
-  ${(SLOW || ERR) ? `<div class="card"><p>Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini.</p>
+  ${(SLOW || ERR) ? `<div class="card"><p>${offline() ? "HP sedang offline. Bila aplikasi belum pernah dibuka di HP ini dengan internet, sambungkan internet dulu sekali." : "Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini."}</p>
   <p class="mut"><small>Langkah sekarang: ${esc(TAHAP || "memulai")}${B.aman ? " · mode aman" : ""}</small></p>
   ${B.aman ? `<button data-act="muatUlang">Muat ulang</button>` : `<button data-act="muatAman">Muat ulang (mode aman)</button>`}<button class="g" data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
 }
@@ -374,7 +449,7 @@ function vOrtu() {
 function vPilih() {
   const ids = Object.keys(KIDS).sort((a, b) => String(KIDS[a].name).localeCompare(String(KIDS[b].name)));
   $.innerHTML = `<h1>Siapa yang latihan?</h1><p class="mut">Pilih namamu. Progres tersimpan otomatis.</p>
-  <div class="card">${ids.length ? ids.map(id => `<button class="kid" data-act="pilih" data-id="${id}">${esc(KIDS[id].name)}<br><small class="mut">Terakhir latihan: ${rel(KIDS[id].last)}</small></button>`).join("") : `<p class="mut">Belum ada profil. Tulis nama anak di bawah untuk memulai.</p>`}</div>
+  <div class="card">${ids.length ? ids.map(id => `<button class="kid" data-act="pilih" data-id="${id}">${esc(KIDS[id].name)}<br><small class="mut">Terakhir latihan: ${rel(KIDS[id].last)}</small></button>`).join("") : (OFFLINE && offline() ? `<p class="mut">Daftar anak belum tersimpan di HP ini. Sambungkan internet sekali, lalu buka lagi.</p>` : `<p class="mut">Belum ada profil. Tulis nama anak di bawah untuk memulai.</p>`)}</div>
   <div class="card"><h2>Tambah anak</h2><input id="nm" maxlength="20" placeholder="Nama panggilan" autocomplete="off" data-enter="addKid"><button data-act="addKid">Tambah</button><p id="msg" class="mut" role="status"></p></div>
   ${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}
   <p><button class="g" data-act="gantiKode"><small>Ganti kode keluarga</small></button></p>`;
@@ -633,7 +708,7 @@ function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
   $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi 20261221b${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button>${B.aman ? ` <button class="g" data-act="amanOff"><small>Matikan mode aman</small></button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
+  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi ${VERSI}${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button>${B.aman ? ` <button class="g" data-act="amanOff"><small>Matikan mode aman</small></button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
   ${rnDash()}
   ${finDash()}
   ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
@@ -771,6 +846,28 @@ function vRiwayat() {
   ${!ada.length ? `<div class="card"><p class="mut">Belum ada soal yang pernah dijawab salah.</p></div>` : !list.length ? `<div class="card"><p class="mut">Tidak ada soal untuk pilihan ini.</p></div>` : list.slice(0, RWN).map(item).join("")}
   ${list.length > RWN ? `<p class="mut"><small>Menampilkan ${RWN} dari ${list.length} soal.</small></p><button class="g" data-act="rwLagi">Tampilkan 20 lagi</button>` : ""}
   <p><button class="g" data-act="rwTutup">Kembali ke dashboard</button></p>`;
+}
+
+// ---------- offline dan pembaruan ----------
+// Bar kecil di atas halaman: status offline, atau tawaran memuat versi baru (tidak saat sedang mengerjakan soal).
+function net() {
+  const e = $id("net"); if (!e) return;
+  let h = "";
+  if (UPD && !Z) h = `Versi baru aplikasi sudah siap. <button class="g" data-act="muatUlang">Muat ulang</button>`;
+  else if (offline()) h = FID && antreAda() ? "Sedang offline. Jawaban tersimpan di HP dan dikirim otomatis saat tersambung internet." : "Sedang offline. Latihan tetap bisa dikerjakan.";
+  if (e.innerHTML !== h) e.innerHTML = h;
+  e.hidden = !h;
+}
+// Service worker: menyimpan aplikasi dan Firebase di HP supaya bisa dibuka tanpa internet (lihat sw.js).
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker;
+  sw.addEventListener("message", e => { if (e.data && e.data.versi && e.data.versi !== VERSI) { UPD = true; net(); } });
+  // Service worker baru aktif: tanyakan versinya. Bila lebih baru dari halaman ini, tawarkan muat ulang.
+  sw.addEventListener("controllerchange", () => { if (sw.controller) sw.controller.postMessage("versi"); });
+  sw.register("sw.js", { updateViaCache: "none" }).then(reg => {
+    // Aplikasi di HP sering dibuka lagi dari latar belakang tanpa memuat ulang: cek pembaruan saat itu.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && !offline()) reg.update().catch(() => {}); });
+  }).catch(() => { /* tanpa service worker, aplikasi tetap jalan online */ });
 }
 
 boot();

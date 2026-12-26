@@ -97,9 +97,24 @@ Beranda anak menampilkan kartu **Latihan minggu ini** dari rencana belajar OSN 2
 ## G. Catatan
 
 - Biaya: untuk pemakaian keluarga, Firebase (paket gratis Spark) dan GitHub Pages gratis.
-- Aplikasi menyimpan data di perangkat bila sinyal hilang, lalu mengirimnya otomatis saat online lagi.
+- Aplikasi bisa dipakai tanpa internet (lihat bagian H).
 - Jika kode keluarga hilang, data lama tidak bisa dibuka lagi. Simpan kodenya.
 - Aturan Firestore dan alur aplikasi diuji dengan backend tiruan, belum dengan emulator Firebase. Setelah setup, cek cepat: (1) tablet anak tidak menampilkan tombol dashboard, (2) kode yang salah ditolak, (3) progres anak muncul di dashboard orang tua.
 - Jika tulisan di tablet tampak lambat saat pertama dibuka, itu normal: font dan Firebase dimuat dari internet.
 - Kode keluarga yang sudah tersimpan di perangkat dicek dari salinan di perangkat, jadi data anak langsung dimuat tanpa menunggu server.
-- Mode aman: bila aplikasi masih di "Menghubungkan…" setelah 20 detik, aplikasi memuat ulang sekali tanpa cache di perangkat dan dengan long polling. Mode ini berlaku 3 hari di perangkat itu, lalu mode biasa dicoba lagi. Selama mode aman, jawaban yang belum terkirim hilang bila aplikasi ditutup tanpa internet. Orang tua bisa mematikannya di dashboard (tombol "Matikan mode aman").
+- Mode aman: bila aplikasi masih di "Menghubungkan…" setelah 20 detik, aplikasi memuat ulang sekali tanpa cache di perangkat dan dengan long polling. Mode ini berlaku 3 hari di perangkat itu, lalu mode biasa dicoba lagi. Mode aman tidak dipakai bila HP sedang offline saat aplikasi dibuka, karena tanpa cache di perangkat data tidak bisa dibuka offline. Jawaban yang belum terkirim tetap aman di salinan localStorage (bagian H). Orang tua bisa mematikannya di dashboard (tombol "Matikan mode aman").
+
+## H. Aplikasi di HP dan pemakaian offline (PWA)
+
+Mulai versi 20261226a, situs ini adalah PWA: bisa dipasang di layar utama HP dan dibuka tanpa internet.
+
+- **Syarat:** buka situs sekali di HP itu saat ada internet, masukkan kode keluarga, pilih nama anak, dan tunggu beranda tampil. Sejak itu aplikasi, soal tambahan, dan data anak tersimpan di HP.
+- **Memasang:** di Chrome Android, menu ⋮ > **Tambahkan ke layar utama** (atau **Instal aplikasi**). Di iPhone/iPad (Safari), tombol Bagikan > **Tambahkan ke Layar Utama**. Di iPhone, aplikasi di layar utama menyimpan datanya terpisah dari Safari, jadi buka sekali dari ikon itu saat online dan masukkan kode keluarga lagi.
+- **Offline:** bar di atas halaman menulis "Sedang offline". Latihan, rencana OSN, simulasi, dan Simulasi Final tetap jalan. Jawaban tersimpan di HP dan dikirim otomatis begitu tersambung internet; status di beranda menulis "Tersimpan di HP, dikirim saat online".
+- **Yang tidak bisa offline:** membuka aplikasi pertama kali di HP baru, masuk sebagai orang tua, mengunggah soal, dan Tes koneksi.
+- **Cara kerjanya:**
+  - `sw.js` (service worker) menyimpan file aplikasi dan modul Firebase di HP. Halaman utama diambil dari internet dulu, lalu dari HP bila internet mati atau lebih dari 4 detik. File berversi (`?v=`) dan Firebase diambil dari HP.
+  - Data anak dan soal tambahan disimpan oleh cache Firestore di HP (seperti sebelumnya).
+  - Setiap kiriman jawaban juga disalin ke localStorage (`mat.antre`) sampai server menerimanya. Salinan ini menjaga jawaban di mode aman, di tab kedua, atau bila aplikasi ditutup sebelum online. Saat profil anak dibuka lagi, jawaban di salinan yang belum ada di data dikirim ulang. Data anak terakhir dari server juga disalin (`mat.salinan`) supaya tampilan offline tidak memakai data lama.
+- **Merilis versi baru:** ganti angka versi yang SAMA di `index.html` (`?v=`), tiga impor di atas `js/app.js` (`?v=`), `VERSI` di `js/app.js`, dan `VERSI` di `sw.js`. Setelah di-merge, HP yang online mengunduh versi baru di latar belakang. Bila aplikasi sedang terbuka, bar di atas menawarkan **Muat ulang** (tidak saat anak sedang mengerjakan soal). Membuka aplikasi saat online selalu memakai versi terbaru.
+- Bila mengganti versi Firebase (`firebasejs/12.19.0`), ubah juga alamatnya di `sw.js`.
