@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261227b";
-import PUB from "./soal-publik.js?v=20261227b";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261227b";
-import { MATERI } from "./materi.js?v=20261227b";
+import * as B from "./backend.js?v=20261228a";
+import PUB from "./soal-publik.js?v=20261228a";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228a";
+import { MATERI } from "./materi.js?v=20261228a";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261227b";
+const VERSI = "20261228a";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -122,7 +122,7 @@ let KZ = null, ktm = null, kNext = null; // latihan perkalian yang sedang berjal
 // Layar anak: beranda berisi menu, lalu satu layar per menu. Tombol kembali di HP kembali ke layar induknya.
 const LAYAR_ANAK = new Set(["home", "tugas", "topik", "simulasi", "final", "kali", "prestasi", "materi"]);
 let NAVD = 0, MI = 0, MAT_DARI = "tugas";
-const INDUK = { tugas: "home", topik: "home", simulasi: "home", final: "home", kali: "home", prestasi: "home", materi: () => MAT_DARI, dash: () => (CUR ? "home" : "pilih"), riwayat: "dash" };
+const INDUK = { tugas: "home", topik: "home", simulasi: "home", final: "home", kali: "home", prestasi: "home", materi: () => MAT_DARI, dash: () => (CUR ? "home" : "pilih"), dashPerf: "dash", dashSet: "dash", dashSoal: "dash", riwayat: "dashPerf" };
 function induk(s) { const x = INDUK[s]; return typeof x === "function" ? x() : x; }
 function go(s) { scr = s; NAVD++; try { history.pushState({ s: s }, ""); } catch (e) { /* abaikan */ } render(true); window.scrollTo(0, 0); }
 function up() {
@@ -388,7 +388,7 @@ function subscribe() {
     BANKS = list.filter(b => b.id !== FINAL_DOC).map(b => ({ id: b.id, judul: b.data.judul || b.id, items: Array.isArray(b.data.items) ? b.data.items : [] }))
       .sort((a, b) => String(a.judul).localeCompare(String(b.judul)));
     rebuild();
-    if (scr === "dash" || scr === "riwayat" || LAYAR_ANAK.has(scr)) render(false);
+    if (scr.indexOf("dash") === 0 || scr === "riwayat" || LAYAR_ANAK.has(scr)) render(false);
   }, () => { /* soal tambahan tidak wajib */ }));
   lambat();
 }
@@ -523,7 +523,7 @@ function typing() { const a = document.activeElement; return !!a && a.tagName ==
 function render(force) {
   if (!force && (Z || KZ || typing())) return;
   net();
-  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, riwayat: vRiwayat,
+  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, dashPerf: vDashPerf, dashSet: vDashSet, dashSoal: vDashSoal, riwayat: vRiwayat,
     tugas: vTugas, topik: vTopik, simulasi: vSimulasi, final: vFinal, kali: vKali, prestasi: vPrestasi, materi: vMateri })[scr](); }
   catch (e) {
     // Jangan diam-diam macet: tampilkan pesan galat dan jalan keluar.
@@ -741,7 +741,7 @@ function vHome() {
   <nav class="menu" aria-label="Menu latihan">${tiles.join("")}</nav>
   <div class="kaki"><button class="g" data-act="tes">Tes koneksi</button>${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}<br><small id="tesw" class="mut" role="status"></small><br><small class="mut">${Q.length} soal · ID ${esc(FID.slice(0, 5))} · versi ${VERSI}</small></div>`;
 }
-A.menu = d => { if (LAYAR_ANAK.has(d.s)) go(d.s); };
+A.menu = d => { if (LAYAR_ANAK.has(d.s) || (PARENT && /^dash(Perf|Set|Soal)$/.test(d.s))) go(d.s); };
 A.naik = () => up();
 const kepalaMenu = (judulT, sub) => `<div class="kembali"><button class="g" data-act="naik" aria-label="Kembali">‹ Kembali</button><h1>${judulT}</h1></div>${sub ? `<p class="mut"><small>${sub}</small></p>` : ""}<p id="w" class="mut" role="status"></p>`;
 function vTugas() {
@@ -1012,19 +1012,66 @@ function finHasil(AL, n) {
 function streak(days) { let n = 0, t = Date.now(); if (!aktif(days[dayKey(t)])) t -= 864e5; while (aktif(days[dayKey(t)])) { n++; t -= 864e5; } return n; }
 function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
-  const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
-  $.innerHTML = `<div class="top"><div><h1>Dashboard orang tua</h1><small class="mut">Diperbarui otomatis saat anak latihan.</small></div><div class="right"><button class="g" data-act="tutupDash">Kembali</button><button class="g" data-act="keluarAkun">Keluar akun</button></div></div>
-  <div class="note">Kode keluarga: <code>${esc(KODE)}</code><br><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain.</small><br><small class="mut">ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi ${VERSI}${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small><br><button class="g" data-act="tes"><small>Tes koneksi</small></button>${B.aman ? ` <button class="g" data-act="amanOff"><small>Matikan mode aman</small></button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
-  ${rnDash()}
-  ${finDash()}
-  ${ids.length ? ids.map(id => kidCard(id, KIDS[id])).join("") : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`}
-  ${bankCard()}`;
+  const ids = Object.keys(KIDS), id = dashAnak(), k = id && KIDS[id];
+  const sub = k ? esc(k.name) + ": " + poinMinggu(k.days || {}, 0).toLocaleString("id-ID") + " poin minggu ini" : "Belum ada anak";
+  $.innerHTML = `<div class="kembali"><button class="g" data-act="tutupDash" aria-label="Kembali">‹ Kembali</button><h1>👪 Dashboard orang tua</h1></div>
+  <p class="mut"><small>Diperbarui otomatis saat anak latihan.</small></p>
+  <nav class="menu" aria-label="Menu orang tua">
+  ${tile("dashPerf", "t1 lebar2", "📈", "Performa anak", sub)}
+  ${tile("dashSet", "t2", "⚙️", "Pengaturan", "Kode keluarga, Simulasi Final, data anak")}
+  ${tile("dashSoal", "t3", "📤", "Soal tambahan", BANKS.length + " file soal")}
+  </nav>
+  <div class="kaki"><button class="g" data-act="keluarAkun">Keluar akun orang tua</button><br><small class="mut">${ids.length} anak · versi ${VERSI}</small></div>`;
 }
-function rnDash() {
+// Anak yang sedang dilihat di Performa: pilihan terakhir di perangkat ini, lalu Khansa, lalu yang terakhir latihan.
+let DK = ls.get("mat.dashAnak") || "";
+function dashAnak() {
+  if (DK && KIDS[DK]) return DK;
+  const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
+  return ids.find(i => String(KIDS[i].name).trim().toLowerCase() === "khansa") || ids[0] || "";
+}
+A.dashPilih = d => { if (!KIDS[d.id]) return; DK = d.id; ls.set("mat.dashAnak", d.id); CONFIRM = null; render(true); };
+// Minggu dihitung Senin sampai Minggu. w = 0 minggu ini, 1 minggu lalu, dst.
+function senin(w) { const d = new Date(dayKey() + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * w); return d; }
+function hariMinggu(w) { const a = senin(w); return [...Array(7)].map((_, i) => { const d = new Date(a); d.setDate(a.getDate() + i); return d; }); }
+const poinMinggu = (days, w) => hariMinggu(w).reduce((s, d) => s + poinHari(days[dayKey(d)]), 0);
+function poinBlock(days) {
+  const N = 8, ws = [...Array(N)].map((_, w) => ({ w: w, p: poinMinggu(days, w), a: senin(w) }));
+  const mx = Math.max(1, ...ws.map(x => x.p));
+  const ini = hariMinggu(0).map(d => ({ d: d, p: poinHari(days[dayKey(d)]) })), mx2 = Math.max(1, ...ini.map(x => x.p));
+  const rentang = a => { const b = new Date(a); b.setDate(a.getDate() + 6); return tglPendek(a) + " – " + tglPendek(b); };
+  return `<div class="hd">Poin minggu ini · Senin sampai Minggu</div>
+  <div class="wk" role="img" aria-label="Poin per hari minggu ini: ${esc(ini.map(x => HARI[x.d.getDay()] + " " + x.p).join(", "))}">${ini.map(x => `<div class="wd"><span class="wv">${x.p || ""}</span><i style="height:${x.p ? Math.max(6, Math.round(x.p / mx2 * 48)) : 2}px;${x.p ? "" : "opacity:.25"};background:var(--pri)"></i><small>${HARI[x.d.getDay()]}</small></div>`).join("")}</div>
+  <div class="hd">Poin per minggu · ${N} minggu terakhir</div>
+  ${ws.map(x => `<div class="row"><span>${x.w ? esc(rentang(x.a)) : "Minggu ini"}</span><div class="bar"><i style="width:${Math.round(x.p / mx * 100)}%;background:var(--pri)"></i></div><small>${x.p.toLocaleString("id-ID")}</small></div>`).join("")}
+  <p class="mut"><small>Hari sebelum ada poin dihitung 10 poin per jawaban benar.</small></p>`;
+}
+function vDashPerf() {
+  if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
+  const ids = Object.keys(KIDS).sort((a, b) => String(KIDS[a].name).localeCompare(String(KIDS[b].name))), id = dashAnak();
+  $.innerHTML = kepalaMenu("📈 Performa anak") +
+  (ids.length ? `<div class="baris" role="group" aria-label="Pilih anak">${ids.map(i => `<button class="${i === id ? "" : "g"}" data-act="dashPilih" data-id="${esc(i)}" aria-pressed="${i === id}">${esc(KIDS[i].name)}</button>`).join("")}</div>
+  ${rnDash(id)}${kidCard(id, KIDS[id])}` : `<div class="card"><p class="mut">Belum ada anak. Buka aplikasi di perangkat anak, masukkan kode keluarga, lalu tambahkan namanya.</p></div>`);
+}
+function vDashSet() {
+  if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
+  const ids = Object.keys(KIDS).sort((a, b) => String(KIDS[a].name).localeCompare(String(KIDS[b].name)));
+  $.innerHTML = kepalaMenu("⚙️ Pengaturan") +
+  `<div class="card"><h2>Kode keluarga</h2><p><code>${esc(KODE)}</code></p><p class="mut"><small>Masukkan kode ini di perangkat anak. Jangan dibagikan ke orang lain. ID keluarga: ${esc(FID.slice(0, 5))} (harus sama di semua perangkat) · versi ${VERSI}${B.aman ? " · mode aman (tanpa cache di perangkat)" : ""}</small></p>
+  <button class="g" data-act="tes">Tes koneksi</button>${B.aman ? `<button class="g" data-act="amanOff">Matikan mode aman</button>` : ""} <small id="tesd" class="mut" role="status"></small></div>
+  ${finDash()}
+  <div class="card"><h2>Data anak</h2>${ids.length ? ids.map(i => `<div class="ses"><span>${esc(KIDS[i].name)} <small class="mut">· terakhir latihan ${rel(KIDS[i].last)}</small></span><span>${CONFIRM === i ? `<button class="d" data-act="delKid" data-id="${esc(i)}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${esc(i)}">Hapus</button>`}</span></div>${CONFIRM === i ? `<p class="mut"><small>Hapus semua data ${esc(KIDS[i].name)}? Ini tidak bisa dibatalkan.</small></p>` : ""}`).join("") : `<p class="mut">Belum ada anak.</p>`}</div>
+  <div class="card"><button class="g lebar" data-act="keluarAkun">Keluar akun orang tua</button></div>`;
+}
+function vDashSoal() {
+  if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
+  $.innerHTML = kepalaMenu("📤 Soal tambahan") + bankCard();
+}
+function rnDash(only) {
   if (lbAktif()) {
     const now = lbNow(), N = LIBUR.length, i = Math.min(Math.max(now, 1), N);
     const t = (now < 1 ? "Program liburan mulai Senin, " + tglPendek(lbTgl(1)) + ". Hari 1: " : "Program liburan hari " + now + " dari " + N + ": ") + LIBUR[i - 1].m + ".";
-    const kids = Object.keys(KIDS).map(id => { const k = KIDS[id]; let n = 0; for (let j = 1; j <= Math.min(now, N); j++) if (lbStatus(j, k.log).selesai) n++; return esc(k.name) + ": " + n + " dari " + Math.max(0, Math.min(now, N)) + " hari selesai" + (now >= 1 && lbStatus(i, k.log).selesai ? " (hari ini sudah)" : now >= 1 ? " (hari ini belum)" : ""); });
+    const kids = Object.keys(KIDS).filter(id => !only || id === only).map(id => { const k = KIDS[id]; let n = 0; for (let j = 1; j <= Math.min(now, N); j++) if (lbStatus(j, k.log).selesai) n++; return esc(k.name) + ": " + n + " dari " + Math.max(0, Math.min(now, N)) + " hari selesai" + (now >= 1 && lbStatus(i, k.log).selesai ? " (hari ini sudah)" : now >= 1 ? " (hari ini belum)" : ""); });
     return `<div class="card"><h2>Rencana OSN</h2><p>${esc(t)}</p>${now >= 1 && kids.length ? `<p>${kids.join("<br>")}</p>` : ""}<small class="mut">Hari dihitung selesai bila latihan hari itu dan simulasinya (di hari tes) sudah dikerjakan. Mulai 4 Jan kembali ke rencana mingguan.</small></div>`;
   }
   const now = rnNow(), N = RENCANA.length;
@@ -1045,7 +1092,7 @@ function finDash() {
   <p class="mut" role="status">${esc(MSGF)}</p></div>`;
 }
 document.addEventListener("change", async e => {
-  const t = e.target; if (!t || !t.id || t.id.indexOf("fon-") !== 0 || scr !== "dash" || !PARENT) return;
+  const t = e.target; if (!t || !t.id || t.id.indexOf("fon-") !== 0 || scr !== "dashSet" || !PARENT) return;
   const on = FINALS.filter(f => { const c = $id("fon-" + f.k); return c ? c.checked : FIN_ON.includes(f.k); }).map(f => f.k);
   MSGF = "Menyimpan…"; const m = t.closest(".card").querySelector("[role=status]"); if (m) m.textContent = MSGF;
   try { await B.putBank(FID, FINAL_DOC, { judul: "Pengaturan Simulasi Final", items: on }); FIN_ON = on; MSGF = on.length ? "Tersimpan. Tampil di menu anak: " + on.join(", ") + "." : "Tersimpan. Menu Simulasi Final disembunyikan dari anak."; }
@@ -1091,17 +1138,18 @@ function kidCard(id, k) {
   const w = []; for (let i = 6; i >= 0; i--) { const t = Date.now() - i * 864e5, d = days[dayKey(t)]; w.push({ t: t, n: d ? d.n : 0 }); }
   const mx = Math.max(1, ...w.map(x => x.n)), wtot = w.reduce((s, x) => s + x.n, 0);
   const lbl = w.map(x => HARI[new Date(x.t).getDay()] + " " + x.n).join(", ");
-  return `<div class="card"><h2>${esc(k.name)}</h2><small class="mut">Terakhir latihan: ${rel(k.last)}</small>
+  return `<div class="card"><h2>${esc(k.name)} · Level ${level(totalPoin(days))}</h2><small class="mut">Terakhir latihan: ${rel(k.last)}</small>
   <div class="stats"><div class="stat"><b>${tn}</b><small>soal dijawab</small></div><div class="stat"><b>${acc === null ? "–" : acc + "%"}</b><small>jawaban benar</small></div><div class="stat"><b>${streak(days)}</b><small>hari berturut-turut</small></div><div class="stat"><b>${wrong}</b><small>soal perlu diulang</small></div><div class="stat"><b>${totalPoin(days).toLocaleString("id-ID")}</b><small>poin · Level ${level(totalPoin(days))}</small></div><div class="stat"><b>${poinHari(days[dayKey()])}</b><small>poin hari ini</small></div></div>
   ${ps ? `<p><button class="g" data-act="rwBuka" data-id="${id}">Riwayat soal yang pernah salah (${ps})</button></p>` : ""}
   <p>${!tn ? "Belum ada data latihan." : weak.length ? "Perlu latihan: " + weak.map(x => esc(x.t) + " (" + x.p + "%)").join(", ") + "." : "Belum ada topik yang lemah."}</p>
-  <div class="hd">7 hari terakhir · ${wtot} soal</div>
+  ${poinBlock(days)}
+  <div class="hd">Soal dijawab 7 hari terakhir · ${wtot} soal</div>
   <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
   ${tops.length ? `<div class="hd">Per topik · terlemah di atas</div>${tops.map(x => `<div class="row"><span>${esc(x.t)}</span><div class="bar"><i class="${x.p >= 75 ? "" : x.p >= 50 ? "w" : "b"}" style="width:${x.p}%"></i></div><small>${x.p}% · ${x.n}</small></div>`).join("")}` : ""}
   ${kaliBlock(q, days)}
   ${simBlock(log)}
   ${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).length ? `<div class="hd">Sesi latihan terakhir</div>${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l.t).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l.l)}</span><span>${l.k}/${l.n} · ${Math.max(1, Math.round(l.s / 60))} mnt</span></div>`).join("")}` : ""}
-  <div style="margin-top:14px">${CONFIRM === id ? `<small>Hapus semua data ${esc(k.name)}? Ini tidak bisa dibatalkan.</small><br><button class="d" data-act="delKid" data-id="${id}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${id}">Hapus data anak</button>`}</div></div>`;
+  </div>`;
 }
 
 // ---------- riwayat soal yang pernah salah (dashboard orang tua) ----------
@@ -1134,7 +1182,7 @@ document.addEventListener("toggle", e => {
 }, true);
 function vRiwayat() {
   const k = RWK && KIDS[RWK];
-  if (!PARENT || !k) { RWK = null; scr = PARENT ? "dash" : (CUR ? "home" : "pilih"); return render(true); }
+  if (!PARENT || !k) { RWK = null; scr = PARENT ? "dashPerf" : (CUR ? "home" : "pilih"); return render(true); }
   const q = k.q || {}, ids = pernahSalah(q);
   const ada = ids.filter(i => QB[i]), hilang = ids.length - ada.length;
   const nBenar = ada.filter(i => sdhBenar(q[i])).length, nSalah = ada.length - nBenar;
