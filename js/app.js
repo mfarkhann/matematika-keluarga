@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261228a";
-import PUB from "./soal-publik.js?v=20261228a";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228a";
-import { MATERI } from "./materi.js?v=20261228a";
+import * as B from "./backend.js?v=20261228b";
+import PUB from "./soal-publik.js?v=20261228b";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228b";
+import { MATERI } from "./materi.js?v=20261228b";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261228a";
+const VERSI = "20261228b";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -1155,7 +1155,7 @@ function kidCard(id, k) {
 // ---------- riwayat soal yang pernah salah (dashboard orang tua) ----------
 // "Pernah salah" = pernah dijawab salah minimal sekali (s > 0), termasuk yang sekarang sudah benar.
 // Tanggal salah terakhir (w) baru dicatat sejak versi 20261219b; data lama tidak punya tanggal.
-let RWK = null, RWN = 20, RWF = { k: "", t: "", u: "banyak" }, RWO = new Set();
+let RWK = null, RWN = 20, RWF = { k: "", g: "", t: "", u: "banyak" }, RWO = new Set();
 const pernahSalah = q => Object.keys(q || {}).filter(i => !isKali(i) && q[i] && q[i].s > 0);
 const sdhBenar = r => r.last === 1 || (r.last === undefined && r.b > 0);
 const tglSalah = t => t ? new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -1172,7 +1172,7 @@ A.rwTutup = () => up();
 A.rwLagi = () => { RWN += 20; render(true); };
 document.addEventListener("change", e => {
   const t = e.target; if (!t || scr !== "riwayat") return;
-  const f = { rwk: "k", rwt: "t", rwu: "u" }[t.id]; if (!f) return;
+  const f = { rwk: "k", rwg: "g", rwt: "t", rwu: "u" }[t.id]; if (!f) return;
   RWF[f] = t.value; RWN = 20; render(true);
 });
 // Pembahasan yang sedang dibuka tetap terbuka saat data diperbarui otomatis.
@@ -1186,11 +1186,17 @@ function vRiwayat() {
   const q = k.q || {}, ids = pernahSalah(q);
   const ada = ids.filter(i => QB[i]), hilang = ids.length - ada.length;
   const nBenar = ada.filter(i => sdhBenar(q[i])).length, nSalah = ada.length - nBenar;
-  const tops = [...new Set(ada.map(i => QB[i].t))].sort();
+  // Kelompok soal = sumber soal (mis. "IMC Final Des 2026"), dengan jumlah soal pernah salah per kelompok.
+  const grp = i => String(QB[i].s || "Tanpa kelompok"), nGrp = {};
+  ada.forEach(i => { nGrp[grp(i)] = (nGrp[grp(i)] || 0) + 1; });
+  const grps = Object.keys(nGrp).sort((a, b) => a.localeCompare(b, "id"));
+  if (RWF.g && !nGrp[RWF.g]) RWF.g = "";
+  const diG = ada.filter(i => !RWF.g || grp(i) === RWF.g);
+  const tops = [...new Set(diG.map(i => QB[i].t))].sort();
   if (RWF.t && !tops.includes(RWF.t)) RWF.t = "";
-  let list = ada.filter(i => (!RWF.t || QB[i].t === RWF.t) && (!RWF.k || (RWF.k === "benar") === sdhBenar(q[i])));
+  let list = diG.filter(i => (!RWF.t || QB[i].t === RWF.t) && (!RWF.k || (RWF.k === "benar") === sdhBenar(q[i])));
   const byBanyak = (a, b) => q[b].s - q[a].s || (q[b].w || 0) - (q[a].w || 0) || +a - +b;
-  list.sort(RWF.u === "baru" ? (a, b) => (q[b].w || 0) - (q[a].w || 0) || byBanyak(a, b) : RWF.u === "topik" ? (a, b) => String(QB[a].t).localeCompare(String(QB[b].t)) || byBanyak(a, b) : byBanyak);
+  list.sort(RWF.u === "baru" ? (a, b) => (q[b].w || 0) - (q[a].w || 0) || byBanyak(a, b) : RWF.u === "topik" ? (a, b) => String(QB[a].t).localeCompare(String(QB[b].t)) || byBanyak(a, b) : RWF.u === "kelompok" ? (a, b) => grp(a).localeCompare(grp(b), "id") || byBanyak(a, b) : byBanyak);
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
   const item = i => {
     const x = QB[i], r = q[i], ok = sdhBenar(r), w = tglSalah(r.w), pj = pilihan(r);
@@ -1203,8 +1209,9 @@ function vRiwayat() {
   $.innerHTML = `<div class="top"><div><h1>Soal yang pernah salah</h1><small class="mut">${esc(k.name)} · termasuk yang sekarang sudah benar</small></div><div class="right"><button class="g" data-act="rwTutup">Kembali</button></div></div>
   <div class="stats"><div class="stat"><b>${ada.length}</b><small>pernah salah</small></div><div class="stat"><b>${nSalah}</b><small>masih salah</small></div><div class="stat"><b>${nBenar}</b><small>sekarang sudah benar</small></div></div>
   ${ada.length ? `<div class="card"><label class="field"><b>Tampilkan</b><select id="rwk">${opt("", "Semua", RWF.k)}${opt("salah", "Masih salah", RWF.k)}${opt("benar", "Sekarang sudah benar", RWF.k)}</select></label>
+  <label class="field"><b>Kelompok soal</b><select id="rwg">${opt("", "Semua kelompok", RWF.g)}${grps.map(g => opt(g, g + " (" + nGrp[g] + ")", RWF.g)).join("")}</select></label>
   <label class="field"><b>Topik</b><select id="rwt">${opt("", "Semua topik", RWF.t)}${tops.map(t => opt(t, t, RWF.t)).join("")}</select></label>
-  <label class="field"><b>Urutkan</b><select id="rwu">${opt("banyak", "Paling sering salah", RWF.u)}${opt("baru", "Terakhir salah", RWF.u)}${opt("topik", "Topik", RWF.u)}</select></label></div>` : ""}
+  <label class="field"><b>Urutkan</b><select id="rwu">${opt("banyak", "Paling sering salah", RWF.u)}${opt("baru", "Terakhir salah", RWF.u)}${opt("topik", "Topik", RWF.u)}${opt("kelompok", "Kelompok soal", RWF.u)}</select></label></div>` : ""}
   <p class="mut"><small>Tanggal salah terakhir baru dicatat mulai versi 20261219b, dan jawaban yang dipilih anak baru dicatat mulai versi 20261220a (maksimal 3 jawaban salah terakhir per soal). Kesalahan sebelum itu tampil tanpa tanggal atau tanpa jawaban anak.${hilang ? " " + hilang + " soal tidak ditampilkan karena file soalnya sudah dihapus." : ""}</small></p>
   ${!ada.length ? `<div class="card"><p class="mut">Belum ada soal yang pernah dijawab salah.</p></div>` : !list.length ? `<div class="card"><p class="mut">Tidak ada soal untuk pilihan ini.</p></div>` : list.slice(0, RWN).map(item).join("")}
   ${list.length > RWN ? `<p class="mut"><small>Menampilkan ${RWN} dari ${list.length} soal.</small></p><button class="g" data-act="rwLagi">Tampilkan 20 lagi</button>` : ""}
