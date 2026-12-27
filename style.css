@@ -90,6 +90,7 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:800;color:var(--sky);m
 .lv b{font-size:24px}
 .hero .bar{height:12px;margin:8px 0 4px}
 .hero .bar i{background:var(--pri)}
+.hero .mg{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:12px;font-size:15px}.hero .mg b{font-size:18px;color:var(--pri)}.hero .mgt{display:block;margin-top:2px}
 .statbaris{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .statbaris .stat{padding:8px 10px}.statbaris .stat b{font-size:20px}
 .poin{color:var(--pri);font-weight:800}

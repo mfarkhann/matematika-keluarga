@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261228b";
-import PUB from "./soal-publik.js?v=20261228b";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228b";
-import { MATERI } from "./materi.js?v=20261228b";
+import * as B from "./backend.js?v=20261228c";
+import PUB from "./soal-publik.js?v=20261228c";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228c";
+import { MATERI } from "./materi.js?v=20261228c";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261228b";
+const VERSI = "20261228c";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -715,7 +715,8 @@ function heroCard() {
   const li = levelInfo(), td = P.days[dayKey()] || {};
   return `<section class="hero"><div class="lv"><span><b>Level ${li.L}</b> · ${esc(judul(li.L))}</span><span class="poin">${li.tot.toLocaleString("id-ID")} poin</span></div>
   <div class="bar" role="img" aria-label="Menuju level ${li.L + 1}: ${li.pct}%"><i style="width:${li.pct}%"></i></div><small>${li.sisa.toLocaleString("id-ID")} poin lagi ke Level ${li.L + 1}</small>
-  <div class="statbaris"><div class="stat"><b>🔥 ${streak(P.days)}</b><span>hari beruntun</span></div><div class="stat"><b>${poinHari(td)}</b><span>poin hari ini</span></div><div class="stat"><b>${(td.n || 0) + (td.x || 0)}</b><span>soal hari ini</span></div></div></section>`;
+  <div class="statbaris"><div class="stat"><b>🔥 ${streak(P.days)}</b><span>hari beruntun</span></div><div class="stat"><b>${poinHari(td)}</b><span>poin hari ini</span></div><div class="stat"><b>${(td.n || 0) + (td.x || 0)}</b><span>soal hari ini</span></div></div>
+  ${mingguHero(P.days)}</section>`;
 }
 const tile = (s, cls, ik, judulT, sub, cek) => `<button class="tile ${cls}" data-act="menu" data-s="${s}">${cek ? `<span class="cek">✓</span>` : ""}<span class="ik" aria-hidden="true">${ik}</span><b>${judulT}</b><small>${sub}</small></button>`;
 function vHome() {
@@ -734,7 +735,7 @@ function vHome() {
     tile("simulasi", "t3", "⏱️", "Simulasi", "OSN, IMC, IOB, JSO"),
     fin ? tile("final", "t4", "🏆", "Simulasi Final", "Soal baru, tanpa pembahasan") : "",
     tile("kali", "t5", "✖️", "Perkalian 1–10", "Lancar " + c.g + " dari 55"),
-    tile("prestasi", "t6" + (fin ? "" : " lebar2"), "🏅", "Prestasiku", "Lencana dan perkembangan")];
+    tile("prestasi", "t6" + (fin ? "" : " lebar2"), "🏅", "Prestasiku", "Poin mingguan, lencana, perkembangan")];
   $.innerHTML = `<div class="kepala"><span class="ava" aria-hidden="true">${esc(String(P.name).charAt(0).toUpperCase())}</span><span class="nama"><b>Halo, ${esc(P.name)}!</b><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small></span><button class="g" data-act="ganti">Ganti</button></div>
   ${heroCard()}
   <p id="w" class="mut" role="status"></p>
@@ -774,7 +775,8 @@ function vPrestasi() {
   const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i class="${p >= 75 ? "" : p >= 50 ? "w" : "b"}" style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
   const lc = lencana();
   $.innerHTML = kepalaMenu("🏅 Prestasiku") + heroCard() +
-  `<div class="card"><h2>Lencana · ${lc.filter(x => x[2]).length} dari ${lc.length}</h2><div class="lencana">${lc.map(l => `<span class="${l[2] ? "" : "mati"}">${l[0]} ${esc(l[1])}</span>`).join("")}</div></div>
+  `<div class="card"><h2>📊 Poin mingguan</h2><p>${esc(bandingMinggu(P.days).t)}</p>${poinBlock(P.days, true)}</div>
+  <div class="card"><h2>Lencana · ${lc.filter(x => x[2]).length} dari ${lc.length}</h2><div class="lencana">${lc.map(l => `<span class="${l[2] ? "" : "mati"}">${l[0]} ${esc(l[1])}</span>`).join("")}</div></div>
   <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal</li></ul></div>
   <div class="card"><h2>Perkembangan per topik</h2>${rows || `<p class="mut">Belum ada data.</p>`}</div>`;
 }
@@ -1035,7 +1037,21 @@ A.dashPilih = d => { if (!KIDS[d.id]) return; DK = d.id; ls.set("mat.dashAnak", 
 function senin(w) { const d = new Date(dayKey() + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * w); return d; }
 function hariMinggu(w) { const a = senin(w); return [...Array(7)].map((_, i) => { const d = new Date(a); d.setDate(a.getDate() + i); return d; }); }
 const poinMinggu = (days, w) => hariMinggu(w).reduce((s, d) => s + poinHari(days[dayKey(d)]), 0);
-function poinBlock(days) {
+// Untuk anak: poin minggu ini dibanding minggu lalu, dengan kalimat penyemangat.
+function bandingMinggu(days) {
+  const a = poinMinggu(days, 0), b = poinMinggu(days, 1), f = n => n.toLocaleString("id-ID");
+  let t;
+  if (!a && !b) t = "Ayo kumpulkan poin pertama minggu ini!";
+  else if (a > b) t = b ? "Naik " + f(a - b) + " poin dari minggu lalu. Keren! 🚀" : "Minggu lalu belum ada poin, minggu ini sudah " + f(a) + ". Hebat!";
+  else if (a === b) t = "Sudah sama dengan minggu lalu. Sedikit lagi lewat! 💪";
+  else t = "Kurang " + f(b - a) + " poin lagi untuk menyamai minggu lalu. Ayo! 💪";
+  return { a: a, b: b, t: t };
+}
+function mingguHero(days) {
+  const m = bandingMinggu(days);
+  return `<div class="mg"><span>📆 Minggu ini <b>${m.a.toLocaleString("id-ID")}</b> poin</span><span class="mut">Minggu lalu ${m.b.toLocaleString("id-ID")}</span></div><small class="mgt">${m.t}</small>`;
+}
+function poinBlock(days, anak) {
   const N = 8, ws = [...Array(N)].map((_, w) => ({ w: w, p: poinMinggu(days, w), a: senin(w) }));
   const mx = Math.max(1, ...ws.map(x => x.p));
   const ini = hariMinggu(0).map(d => ({ d: d, p: poinHari(days[dayKey(d)]) })), mx2 = Math.max(1, ...ini.map(x => x.p));
@@ -1043,8 +1059,8 @@ function poinBlock(days) {
   return `<div class="hd">Poin minggu ini · Senin sampai Minggu</div>
   <div class="wk" role="img" aria-label="Poin per hari minggu ini: ${esc(ini.map(x => HARI[x.d.getDay()] + " " + x.p).join(", "))}">${ini.map(x => `<div class="wd"><span class="wv">${x.p || ""}</span><i style="height:${x.p ? Math.max(6, Math.round(x.p / mx2 * 48)) : 2}px;${x.p ? "" : "opacity:.25"};background:var(--pri)"></i><small>${HARI[x.d.getDay()]}</small></div>`).join("")}</div>
   <div class="hd">Poin per minggu · ${N} minggu terakhir</div>
-  ${ws.map(x => `<div class="row"><span>${x.w ? esc(rentang(x.a)) : "Minggu ini"}</span><div class="bar"><i style="width:${Math.round(x.p / mx * 100)}%;background:var(--pri)"></i></div><small>${x.p.toLocaleString("id-ID")}</small></div>`).join("")}
-  <p class="mut"><small>Hari sebelum ada poin dihitung 10 poin per jawaban benar.</small></p>`;
+  ${ws.map(x => `<div class="row"><span>${x.w === 0 ? "Minggu ini" : x.w === 1 ? "Minggu lalu" : esc(rentang(x.a))}</span><div class="bar"><i style="width:${Math.round(x.p / mx * 100)}%;background:var(--pri)"></i></div><small>${x.p.toLocaleString("id-ID")}</small></div>`).join("")}
+  ${anak ? "" : `<p class="mut"><small>Hari sebelum ada poin dihitung 10 poin per jawaban benar.</small></p>`}`;
 }
 function vDashPerf() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
