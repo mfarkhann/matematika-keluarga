@@ -132,3 +132,10 @@ Mulai versi 20261226a, situs ini adalah PWA: bisa dipasang di layar utama HP dan
   - Data per pasangan disimpan di `q["kali3x7"]` (bilangan kecil dulu, jadi 3 × 7 dan 7 × 3 satu data): `n` muncul, `b` benar, `s` salah, `t` waktu benar tercepat (ms), `r` waktu terakhir, `last`, `w`. Kunci `kali…` dilewati di daftar soal dan riwayat salah. Jumlah jawaban perkalian per hari di `days[tanggal].x`.
   - **Dashboard orang tua** menampilkan tabel 10 × 10 di kartu tiap anak, cermin (7 × 8 = 8 × 7), menurut waktu benar tercepat: hijau kurang dari 3 detik, kuning 3–5 detik, oranye lebih dari 5 sampai 10 detik, merah belum pernah benar atau lebih dari 10 detik, abu-abu belum pernah muncul. Angka di kotak = detik tercepat. Anak juga bisa melihat tabelnya di menu Perkalian.
 - "Hari berturut-turut" sekarang juga menghitung hari yang hanya berisi latihan perkalian.
+
+## J. Dashboard orang tua (versi 20261228a)
+
+- Dashboard orang tua sekarang berupa menu dengan tampilan yang sama: **Performa anak**, **Pengaturan**, dan **Soal tambahan**. Tombol kembali di HP kembali ke menu dashboard.
+- **Performa anak**: pilih nama anak di atas (bawaan Khansa, atau anak terakhir yang dipilih di perangkat itu). Isinya rencana OSN atau tugas liburan anak itu, angka ringkas, **poin per hari minggu ini dan poin per minggu (Senin sampai Minggu) 8 minggu terakhir**, soal 7 hari terakhir, per topik, tabel perkalian, simulasi, sesi latihan, dan tombol Riwayat soal yang pernah salah.
+- **Pengaturan**: kode keluarga, Tes koneksi, mode aman, centang Simulasi Final, hapus data anak, dan keluar akun orang tua.
+- **Soal tambahan**: daftar file soal, hapus, dan unggah file `.json`.
