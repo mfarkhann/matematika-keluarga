@@ -775,7 +775,7 @@ function vPrestasi() {
   const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i class="${p >= 75 ? "" : p >= 50 ? "w" : "b"}" style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
   const lc = lencana();
   $.innerHTML = kepalaMenu("🏅 Prestasiku") + heroCard() +
-  `<div class="card"><h2>📊 Poin mingguan</h2><p>${esc(bandingMinggu(P.days).t)}</p>${poinBlock(P.days, true)}</div>
+  `<div class="card"><h2>📊 Poin mingguan</h2>${poinBlock(P.days, true)}</div>
   <div class="card"><h2>Lencana · ${lc.filter(x => x[2]).length} dari ${lc.length}</h2><div class="lencana">${lc.map(l => `<span class="${l[2] ? "" : "mati"}">${l[0]} ${esc(l[1])}</span>`).join("")}</div></div>
   <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal</li></ul></div>
   <div class="card"><h2>Perkembangan per topik</h2>${rows || `<p class="mut">Belum ada data.</p>`}</div>`;
