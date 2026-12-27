@@ -816,7 +816,7 @@ A.kaliMulai = d => {
   const n = Math.min(10, Math.max(5, +d.n || 5));
   const list = shuf(PASANG).slice(0, n).map(([a, b]) => (Math.random() < 0.5 ? [a, b] : [b, a]));
   clearTimeout(kNext); clearInterval(ktm);
-  KZ = { list: list, i: 0, v: "", res: [], pt: 0, t0: Date.now(), q0: Date.now(), fb: null, done: false, bonus: 0 };
+  KZ = { list: list, i: 0, v: "", res: [], pt: 0, t0: Date.now(), q0: Date.now(), fb: null, done: false, bonus: 0, L0: level(totalPoin(P.days)) };
   ktm = setInterval(kaliJam, 100);
   render(true);
 };
@@ -835,9 +835,9 @@ function vKaliMain() {
   $.innerHTML = `<div class="top"><button class="g" data-act="kaliKeluar">← Keluar</button><b>${z.i + 1}/${z.list.length}</b><b class="poin">${z.pt} poin</b></div>
   <div class="bar" style="margin:6px 0 10px"><i class="p" style="width:${Math.round(z.i / z.list.length * 100)}%;background:var(--pri)"></i></div>
   <div class="card"><p id="kj" class="jam" role="timer">${fb ? "⏱ " + detik(fb.ms) + " detik" : "⏱ 0,0 detik"}</p>
-  <p class="kali-soal" aria-live="polite">${a} × ${b} = <span id="kv" class="kali-isi">${esc(fb ? fb.v : z.v) || "?"}</span></p>
-  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>` : `${a} × ${b} = ${a * b}`}</div>` : ""}
-  ${fb && !fb.ok ? `<button class="lebar" data-act="kaliLanjut" style="margin-top:12px">Lanjut</button>` : fb ? "" : `<div class="pad" role="group" aria-label="Tombol angka">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-act="kaliKetik" data-k="${k}">${k}</button>`).join("")}<button data-act="kaliHapus" aria-label="Hapus">⌫</button><button data-act="kaliKetik" data-k="0">0</button><button class="jawab" data-act="kaliJawab">Jawab</button></div>`}</div>`;
+  <p class="kali-soal" aria-live="polite">${a} × ${b} = <span id="kv" class="kali-isi${fb && !fb.ok ? " salah" : ""}">${esc(fb ? fb.v : z.v) || "?"}</span></p>
+  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>` : `Belum tepat. ${a} × ${b} = ${a * b}`}</div>` : `<div class="kali-umpan" aria-hidden="true">&nbsp;</div>`}
+  ${fb && !fb.ok ? `<button class="lebar" data-act="kaliLanjut" style="margin-top:12px;min-height:60px">Lanjut</button>` : `<div class="pad" role="group" aria-label="Tombol angka">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-act="kaliKetik" data-k="${k}" ${fb ? "disabled" : ""}>${k}</button>`).join("")}<button data-act="kaliHapus" aria-label="Hapus" ${fb ? "disabled" : ""}>⌫</button><button data-act="kaliKetik" data-k="0" ${fb ? "disabled" : ""}>0</button><button class="jawab" data-act="kaliJawab" ${fb ? "disabled" : ""}>Jawab</button></div>`}</div>`;
 }
 A.kaliKetik = d => { if (!KZ || KZ.fb || KZ.done) return; if (KZ.v.length < 3) KZ.v += d.k; const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
 A.kaliHapus = () => { if (!KZ || KZ.fb || KZ.done) return; KZ.v = KZ.v.slice(0, -1); const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
@@ -856,6 +856,7 @@ A.kaliLanjut = () => {
   if (z.i >= z.list.length) {
     z.done = true; clearInterval(ktm);
     if (z.res.every(r => r.ok)) { z.bonus = 10; tambahPoin(10); }
+    const L1 = level(totalPoin(P.days)); if (L1 > z.L0) toast("Naik ke Level " + L1 + "! " + judul(L1));
     flush();
   } else z.q0 = Date.now();
   render(true);
@@ -900,7 +901,7 @@ A.finMulai = d => {
 // ---------- latihan ----------
 function start(list, sm, t, label, final) {
   if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
-  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final, pt: 0, pts: [], kombo: 0, ks: [] }; clearInterval(tm);
+  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final, pt: 0, pts: [], kombo: 0, ks: [], L0: level(totalPoin(P.days)) }; clearInterval(tm);
   if (sm) { Z.rec = new Set(); Z.le = { t: Z.t0, l: label, n: list.length, k: 0, s: 0, y: "s", st: "m", a: 0, e: 0 }; if (Z.fin) Z.le.f = 1; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
@@ -914,13 +915,13 @@ function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 6
 function show() {
   const q = Z.list[Z.i], a = Z.ans[Z.i], fb = !Z.sm && a !== undefined;
   $.innerHTML = `<div class="top"><button class="g" data-act="goHome">← Keluar</button><b>${Z.i + 1}/${Z.list.length}</b>${Z.sm ? `<b id="tm"></b>` : `<b class="poin">${Z.pt} poin</b>`}</div>
-  <div class="bar" style="margin:6px 0 0"><i style="width:${Math.round(Z.i / Z.list.length * 100)}%;background:var(--pri)"></i></div>
+  <div class="bar" style="margin:6px 0 0"><i style="width:${Math.round((Z.i + (fb || (Z.sm && a !== undefined) ? 1 : 0)) / Z.list.length * 100)}%;background:var(--pri)"></i></div>
   <div class="card"><small class="mut">${Z.fin ? "Simulasi Final · " + esc(q.k || q.t) : esc(q.t) + " · " + L[q.l] + " · " + esc(q.s)}</small><p class="q">${q.q}</p>
   ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}"><span class="hr">${"ABCDEFGH"[k]}</span><span>${o}</span></button>`; }).join("")}
   ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" autocomplete="off" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>
   <div class="kp" role="group" aria-label="Tombol tambahan">${KP.map(([c, t, l]) => `<button type="button" class="g" data-act="sisip" data-c="${c}" aria-label="${l}" ${fb ? "disabled" : ""}>${t}</button>`).join("")}</div>
   ${fb ? "" : `<small class="mut">Pecahan: ketik 3/4. Pecahan campuran: 1 1/2 (pakai spasi).</small>`}`}${fb ? `<div class="exp ${cek(q, a) ? "ok" : "no"}" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."} <span class="poin">+${Z.pts[Z.i] || 0} poin</span>${Z.ks[Z.i] >= 3 ? ` <span class="kombo">kombo ${Z.ks[Z.i]}!</span>` : ""}</b>${cek(q, a) ? "" : `<br><small>Poin karena sudah mencoba. Baca pembahasannya ya.</small>`}<br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
-  <button ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
+  <button class="lebar" ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
   upd();
   const inp = $id("in"); if (inp && !inp.disabled && a === undefined) inp.focus();
 }
@@ -970,7 +971,7 @@ function fin() {
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
   if (!Z.sm) logSession({ t: Date.now(), l: Z.label, n: AL.length, k: n, s: Math.round((Date.now() - Z.t0) / 1000), y: "l" });
   // Bonus: selesai latihan atau simulasi, semua benar, dan tugas hari ini selesai.
-  const L0 = level(totalPoin(P.days)), bon = [];
+  const L0 = Z.L0, bon = [];
   const b1 = Z.sm ? POIN_SIM : POIN_SESI; tambahPoin(b1); bon.push(["selesai", b1]);
   if (n === AL.length) { tambahPoin(POIN_SEMPURNA); bon.push(["semua benar", POIN_SEMPURNA]); }
   const tb = tugasBonus(); if (tb) bon.push(["tugas hari ini selesai", tb]);

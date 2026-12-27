@@ -43,7 +43,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .bar{flex:1;min-width:0;height:10px;background:rgba(255,255,255,.15);border-radius:99px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ok);border-radius:99px}
 .bar i.w{background:var(--warn)}.bar i.b{background:var(--merah)}
-.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .top .right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:10px 0}
 .stat{background:rgba(0,0,0,.2);border-radius:14px;padding:8px 12px}
@@ -125,7 +125,7 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:800;color:var(--sky);m
 .materi .awas{background:#3d2f5c;border-left:4px solid var(--oranye);border-radius:12px;padding:8px 12px 8px 30px;margin:8px 0}
 .materi .awas li{margin:4px 0}
 .materi details{background:var(--card2);border-radius:12px;padding:4px 12px;margin:8px 0}
-.materi details summary{color:var(--tx);font-weight:700}
+.materi details summary{color:var(--tx);font-weight:700;gap:8px}.materi details summary::before{content:"▸";color:var(--sky);flex:none}.materi details[open] summary::before{content:"▾"}
 .materi details div{padding:0 0 10px;color:var(--pri);font-weight:700}
 .materi .contoh{background:var(--card2);border-radius:12px;padding:10px 12px;margin:8px 0}
 .materi .contoh p:last-child{color:var(--mut)}
@@ -134,9 +134,11 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:800;color:var(--sky);m
 .kali-isi{display:inline-block;min-width:2.2em;border-bottom:4px solid var(--pri);color:var(--pri)}
 .jam{text-align:center;font-size:22px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}
 .pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 6px}
-.pad button{margin:0;min-height:60px;font-size:28px;background:var(--card2);color:var(--tx)}
+.pad button{margin:0;min-height:60px;font-size:28px;background:var(--card2);color:var(--tx);touch-action:manipulation}
+.pad button:disabled{opacity:.35}
 .pad button.jawab{background:var(--pri);color:#16133d;font-size:20px}
-.kali-umpan{text-align:center;border-radius:18px;padding:12px;margin-top:10px;font-size:20px;font-weight:800}
+.kali-umpan{text-align:center;border-radius:18px;padding:12px;margin-top:10px;font-size:20px;font-weight:800;min-height:54px}
+.kali-isi.salah{color:var(--merah);text-decoration:line-through;border-color:var(--merah)}
 .kali-umpan.ok{background:var(--ok-bg)}.kali-umpan.no{background:#3d2f5c}
 /* tabel penguasaan perkalian */
 .mx{border-collapse:separate;border-spacing:3px;width:100%;max-width:440px;table-layout:fixed;font-variant-numeric:tabular-nums;margin:6px 0}
