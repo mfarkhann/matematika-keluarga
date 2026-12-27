@@ -827,7 +827,7 @@ function vKaliMain() {
     const ok = z.res.filter(r => r.ok).length, mnt = Math.round((z.res.length ? z.res[z.res.length - 1].at - z.t0 : 0) / 1000);
     $.innerHTML = `<h1 class="pop">${ok === z.list.length ? "Sempurna! 🎉" : ok >= z.list.length * 0.7 ? "Bagus sekali! 👏" : "Terus berlatih! 💪"}</h1>
     <div class="stats"><div class="stat"><b>${ok}/${z.list.length}</b><small>benar</small></div><div class="stat"><b class="poin">+${z.pt + z.bonus}</b><small>poin${z.bonus ? " (bonus " + z.bonus + ")" : ""}</small></div><div class="stat"><b>${mnt}</b><small>detik</small></div></div>
-    <div class="card">${z.res.map(r => `<div class="ses"><span>${r.a} × ${r.b} = ${r.ok ? r.a * r.b : `<s>${esc(r.v)}</s> ${r.a * r.b}`}</span><span><span class="tag ${r.ok ? "ok" : "bad"}">${detik(r.ms)} dtk</span> ${r.pt ? "+" + r.pt : ""}</span></div>`).join("")}</div>
+    <div class="card">${z.res.map(r => `<div class="ses"><span>${r.a} × ${r.b} = ${r.ok ? r.a * r.b : `<s>${esc(r.v)}</s> ${r.a * r.b}`}</span><span><span class="tag m-${r.ok ? kaliWarna({ n: 1, t: r.ms }) : "r"}">${detik(r.ms)} dtk</span> ${r.pt ? "+" + r.pt : ""}</span></div>`).join("")}</div>
     <div class="baris"><button data-act="kaliMulai" data-n="${z.list.length}">Main lagi</button><button class="g" data-act="kaliKeluar">Selesai</button></div>`;
     return;
   }
