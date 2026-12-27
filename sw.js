@@ -7,7 +7,7 @@
 //
 // Setiap rilis, ganti VERSI di bawah SAMA dengan ?v= di index.html dan js/app.js, juga VERSI di js/app.js.
 // Bila VERSI berubah, HP mengunduh versi baru di latar belakang lalu menawarkan "Muat ulang".
-const VERSI = "20261227a";
+const VERSI = "20261227b";
 const CACHE = "mk-" + VERSI;
 const FONT = "mk-font";
 const FB = "https://www.gstatic.com/firebasejs/12.19.0/";
@@ -18,6 +18,7 @@ const INTI = [
   "js/backend.js?v=" + VERSI,
   "js/soal-publik.js?v=" + VERSI,
   "js/rencana-osn.js?v=" + VERSI,
+  "js/materi.js?v=" + VERSI,
   "js/firebase-config.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
