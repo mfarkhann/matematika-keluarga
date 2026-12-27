@@ -1,10 +1,10 @@
-import * as B from "./backend.js?v=20261226a";
-import PUB from "./soal-publik.js?v=20261226a";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261226a";
+import * as B from "./backend.js?v=20261227a";
+import PUB from "./soal-publik.js?v=20261227a";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261227a";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261226a";
+const VERSI = "20261227a";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -35,8 +35,32 @@ const isFinalBank = b => String(b.id).indexOf("final-") === 0;
 const $ = document.getElementById("app");
 const $id = i => document.getElementById(i);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const nrm = v => { v = String(v).trim().replace(/\s/g, "").replace(",", "."); if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, ""); return v; };
-const cek = (q, a) => a !== undefined && (q.o ? a === q.a : nrm(a) === nrm(q.a));
+// Jawaban isian: spasi di sekitar "/" diabaikan, tanda minus apa pun dianggap "-", koma desimal jadi titik.
+// Pecahan campuran "1 1/2" tetap memakai satu spasi supaya tidak terbaca sebagai 11/2.
+const nrm = v => {
+  v = String(v).trim().replace(/[\u2212\u2013\u2014]/g, "-").replace(/\s*\/\s*/g, "/").replace(",", ".");
+  v = /^-?\d+\s+\d+\/\d+$/.test(v) ? v.replace(/\s+/, " ") : v.replace(/\s/g, "");
+  if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, "");
+  return v;
+};
+const fpb = (x, y) => (y ? fpb(y, x % y) : x);
+// Nilai angka dari jawaban yang sudah dinormalkan: bilangan bulat/desimal, pecahan a/b, atau pecahan campuran "w a/b".
+// s = false bila pecahannya belum paling sederhana (mis. 6/8), sehingga tidak dihitung setara.
+function nilai(v) {
+  let m;
+  if (/^-?\d+(\.\d+)?$/.test(v)) return { v: +v, s: true };
+  if ((m = v.match(/^(-?)(\d+)\/(\d+)$/)) && +m[3] > 0) return { v: (m[1] ? -1 : 1) * m[2] / m[3], s: fpb(+m[2], +m[3]) === 1 };
+  if ((m = v.match(/^(-?)(\d+) (\d+)\/(\d+)$/)) && +m[3] > 0 && +m[3] < +m[4]) return { v: (m[1] ? -1 : 1) * (+m[2] + m[3] / m[4]), s: fpb(+m[3], +m[4]) === 1 };
+  return null;
+}
+// Isian benar bila teksnya sama, atau nilainya sama (3/4 = 0,75; 1 1/2 = 3/2) dan pecahan anak sudah paling sederhana.
+function cekIsian(a, k) {
+  const x = nrm(a), y = nrm(k);
+  if (x === y) return true;
+  const nx = nilai(x), ny = nilai(y);
+  return !!(nx && ny && nx.s && Math.abs(nx.v - ny.v) < 1e-9);
+}
+const cek = (q, a) => a !== undefined && a !== null && (q.o ? a === q.a : cekIsian(a, q.a));
 const shuf = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const clone = x => JSON.parse(JSON.stringify(x));
 const ss = {
@@ -647,12 +671,24 @@ function show() {
   $.innerHTML = `<div class="top"><button class="g" data-act="goHome">← Keluar</button><b>${Z.i + 1}/${Z.list.length}</b>${Z.sm ? `<b id="tm"></b>` : ""}</div>
   <div class="card"><small class="mut">${Z.fin ? "Simulasi Final · " + esc(q.k || q.t) : esc(q.t) + " · " + L[q.l] + " · " + esc(q.s)}</small><p class="q">${q.q}</p>
   ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}">${"ABCD"[k]}. ${o}</button>`; }).join("")}
-  ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>`}${fb ? `<div class="exp" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."}</b><br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
+  ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" autocomplete="off" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>
+  <div class="kp" role="group" aria-label="Tombol tambahan">${KP.map(([c, t, l]) => `<button type="button" class="g" data-act="sisip" data-c="${c}" aria-label="${l}" ${fb ? "disabled" : ""}>${t}</button>`).join("")}</div>
+  ${fb ? "" : `<small class="mut">Pecahan: ketik 3/4. Pecahan campuran: 1 1/2 (pakai spasi).</small>`}`}${fb ? `<div class="exp" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."}</b><br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
   <button ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
   upd();
   const inp = $id("in"); if (inp && !inp.disabled && a === undefined) inp.focus();
 }
 A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k), k); show(); };
+// Papan kecil di bawah kotak isian: keyboard angka di HP tidak punya "/" (dan kadang tidak punya "-" atau spasi).
+const KP = [["/", "/", "garis miring"], ["-", "−", "tanda minus"], [",", ",", "koma"], [" ", "spasi", "spasi"]];
+A.sisip = d => {
+  const inp = $id("in"); if (!inp || inp.disabled) return;
+  const v = inp.value, i = inp.selectionStart == null ? v.length : inp.selectionStart, j = inp.selectionEnd == null ? i : inp.selectionEnd;
+  inp.value = v.slice(0, i) + d.c + v.slice(j); inp.focus(); inp.setSelectionRange(i + d.c.length, i + d.c.length);
+};
+// Tekan tombol papan kecil tanpa memindahkan fokus dari kotak jawaban, supaya keyboard HP tetap terbuka.
+document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".kp button")) e.preventDefault(); });
+document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest(".kp button")) e.preventDefault(); });
 A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v), v); show(); };
 A.nxt = () => { if (Z.sm) simSave(Z.i); if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
 // Simulasi: jawaban satu soal disimpan saat anak menekan Lanjut; catatan sesi diperbarui di tiap langkah.
