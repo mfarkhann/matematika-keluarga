@@ -1,10 +1,11 @@
-import * as B from "./backend.js?v=20261227a";
-import PUB from "./soal-publik.js?v=20261227a";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261227a";
+import * as B from "./backend.js?v=20261227b";
+import PUB from "./soal-publik.js?v=20261227b";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261227b";
+import { MATERI } from "./materi.js?v=20261227b";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261227a";
+const VERSI = "20261227b";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -117,6 +118,23 @@ let scr = "muat", Z = null, tm = null, ft = null, slowT = null, amanT = null, TA
 let DQ = new Set(), DD = new Set(), LOGD = false;
 let CONFIRM = null, CONFIRMB = null;
 let UN = [];
+let KZ = null, ktm = null, kNext = null; // latihan perkalian yang sedang berjalan
+// Layar anak: beranda berisi menu, lalu satu layar per menu. Tombol kembali di HP kembali ke layar induknya.
+const LAYAR_ANAK = new Set(["home", "tugas", "topik", "simulasi", "final", "kali", "prestasi", "materi"]);
+let NAVD = 0, MI = 0, MAT_DARI = "tugas";
+const INDUK = { tugas: "home", topik: "home", simulasi: "home", final: "home", kali: "home", prestasi: "home", materi: () => MAT_DARI, dash: () => (CUR ? "home" : "pilih"), riwayat: "dash" };
+function induk(s) { const x = INDUK[s]; return typeof x === "function" ? x() : x; }
+function go(s) { scr = s; NAVD++; try { history.pushState({ s: s }, ""); } catch (e) { /* abaikan */ } render(true); window.scrollTo(0, 0); }
+function up() {
+  if (NAVD > 0) { history.back(); return; }
+  const x = induk(scr); if (x) { scr = x; render(true); window.scrollTo(0, 0); }
+}
+window.addEventListener("popstate", () => {
+  NAVD = Math.max(0, NAVD - 1);
+  // Saat mengerjakan soal, tombol kembali di HP tidak menutup latihan (pakai tombol Keluar).
+  if (Z || KZ) { NAVD++; try { history.pushState({ s: scr }, ""); } catch (e) { /* abaikan */ } return; }
+  const x = induk(scr); if (x) { scr = x; render(true); window.scrollTo(0, 0); }
+});
 
 // ---------- data anak ----------
 // Jawaban salah yang dipilih anak disimpan di q[id].j: daftar {a, t}, paling baru di akhir, maksimal JMAX.
@@ -132,10 +150,86 @@ function applyA(p, id, ok, ts, a) {
     r.j = (Array.isArray(r.j) ? r.j.filter(x => x && typeof x === "object") : []).concat([{ a: jwb(a), t: ts }]).slice(-JMAX);
   }
   r.last = ok ? 1 : 0; p.last = ts;
-  const k = dayKey(ts), d = p.days[k] || (p.days[k] = { n: 0, k: 0 });
+  const d = hariRec(p, ts);
   d.n++; if (ok) d.k++;
 }
 function answer(q, ok, a) { const ts = Date.now(); applyA(P, q.id, ok, ts, a); DQ.add(q.id); DD.add(dayKey(ts)); sched(); }
+
+// ---------- poin dan level ----------
+// Poin disimpan per hari di days[tanggal].p, jadi ikut tersinkron seperti data lain (aturan Firestore tidak berubah).
+// Hari dari versi lama (belum punya p) dihitung 10 poin per jawaban benar, supaya latihan sebelumnya ikut dihargai.
+// Kolom lain di days[tanggal]: x = jawaban perkalian, tb = bonus tugas hari ini sudah diberikan, m = materi yang sudah dibaca.
+const POIN_L = [10, 10, 15, 20]; // jawaban benar menurut tingkat (1 mudah, 2 sedang, 3 sulit)
+const POIN_SALAH = 2, POIN_KOMBO = 5, POIN_SESI = 10, POIN_SEMPURNA = 20, POIN_SIM = 30, POIN_TUGAS = 50, POIN_MATERI = 10;
+const perlu = L => 50 * L * (L - 1); // poin minimal untuk mencapai level L
+const level = p => { let L = 1; while (perlu(L + 1) <= p) L++; return L; };
+const JUDUL = [[25, "Legenda Matematika"], [18, "Master Matematika"], [14, "Juara Olimpiade"], [10, "Penakluk Rumus"], [7, "Pendekar Angka"], [5, "Pemburu Soal"], [3, "Penjelajah"], [1, "Pemula"]];
+const judul = L => JUDUL.find(x => L >= x[0])[1];
+const poinHari = d => !d ? 0 : d.p !== undefined ? (+d.p || 0) : (d.k || 0) * 10;
+const totalPoin = days => Object.keys(days || {}).reduce((s, k) => s + poinHari(days[k]), 0);
+function hariRec(p, ts) {
+  const k = dayKey(ts), d = p.days[k] || (p.days[k] = { n: 0, k: 0, p: 0 });
+  if (d.p === undefined) d.p = (d.k || 0) * 10; // hari lama: poin awalnya dari jawaban benar hari itu
+  return d;
+}
+function tambahPoin(n) {
+  if (!n || !P) return;
+  const ts = Date.now(), d = hariRec(P, ts);
+  d.p += n; P.last = ts; DD.add(dayKey(ts)); sched();
+}
+const poinBenar = q => POIN_L[q.l] || 10;
+// Bonus sekali sehari saat tugas hari ini (program liburan) selesai.
+function tugasBonus() {
+  if (!P || !lbAktif()) return 0;
+  const i = lbNow(); if (i < 1 || i > LIBUR.length) return 0;
+  const d = hariRec(P, Date.now()); if (d.tb || !lbStatus(i, P.log).selesai) return 0;
+  d.tb = 1; tambahPoin(POIN_TUGAS); return POIN_TUGAS;
+}
+let toastT = null;
+function toast(t) { const e = $id("toast"); if (!e) return; e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2600); }
+// Hari aktif = ada jawaban soal atau perkalian.
+const aktif = d => !!d && ((d.n || 0) + (d.x || 0)) > 0;
+
+// ---------- latihan perkalian 1–10 ----------
+// Data per pasangan di q["kali3x7"]: bilangan kecil dulu, jadi 7 × 3 dan 3 × 7 memakai data yang sama (tabel cermin).
+// n = berapa kali muncul, b = benar, s = salah, t = waktu benar tercepat (ms), r = waktu jawaban terakhir (ms),
+// last = 1/0 jawaban terakhir benar/salah, w = waktu salah terakhir. Kunci "kali…" bukan id soal, jadi dilewati di daftar soal.
+const kaliKey = (a, b) => "kali" + Math.min(a, b) + "x" + Math.max(a, b);
+const isKali = id => String(id).indexOf("kali") === 0;
+function applyKali(p, a, b, ok, ms, ts) {
+  const id = kaliKey(a, b), r = p.q[id] || (p.q[id] = { n: 0, b: 0, s: 0 });
+  r.n = (r.n || 0) + 1;
+  if (ok) { r.b = (r.b || 0) + 1; r.t = r.t ? Math.min(r.t, ms) : ms; } else { r.s = (r.s || 0) + 1; r.w = ts; }
+  r.r = ms; r.last = ok ? 1 : 0; p.last = ts;
+  const d = hariRec(p, ts); d.x = (d.x || 0) + 1;
+  return id;
+}
+// Warna penguasaan: g hijau (< 3 detik), y kuning (3–5), o oranye (> 5–10), r merah (belum pernah benar atau > 10), a abu (belum pernah muncul).
+const kaliWarna = r => !r || !r.n ? "a" : !r.t || r.t > 10000 ? "r" : r.t > 5000 ? "o" : r.t >= 3000 ? "y" : "g";
+const kaliPoin = (ok, ms) => !ok ? 0 : ms < 3000 ? 10 : ms <= 5000 ? 7 : ms <= 10000 ? 4 : 2;
+const PASANG = []; for (let a = 1; a <= 10; a++) for (let b = a; b <= 10; b++) PASANG.push([a, b]);
+function kaliRingkas(q) { const c = { g: 0, y: 0, o: 0, r: 0, a: 0 }; PASANG.forEach(([a, b]) => { c[kaliWarna((q || {})[kaliKey(a, b)])]++; }); return c; }
+const detik = ms => (ms / 1000).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const WARNA_KALI = { g: "kurang dari 3 detik", y: "3 sampai 5 detik", o: "lebih dari 5 sampai 10 detik", r: "belum pernah benar atau lebih dari 10 detik", a: "belum pernah muncul" };
+function kaliTabel(q) {
+  q = q || {};
+  let h = `<table class="mx" aria-label="Tabel penguasaan perkalian 1 sampai 10"><tr><th>×</th>${[...Array(10)].map((_, j) => `<th>${j + 1}</th>`).join("")}</tr>`;
+  for (let a = 1; a <= 10; a++) {
+    h += `<tr><th>${a}</th>`;
+    for (let b = 1; b <= 10; b++) {
+      const r = q[kaliKey(a, b)], w = kaliWarna(r);
+      const tip = `${a} × ${b} = ${a * b}: ` + (!r || !r.n ? "belum pernah muncul" : (r.t ? "tercepat " + detik(r.t) + " detik" : "belum pernah benar") + ` · benar ${r.b || 0}× · salah ${r.s || 0}×`);
+      h += `<td class="m-${w}" title="${esc(tip)}">${r && r.t ? detik(r.t) : ""}</td>`;
+    }
+    h += "</tr>";
+  }
+  return h + "</table>";
+}
+function kaliLegenda(q) {
+  const c = kaliRingkas(q);
+  return `<div class="leg">${["g", "y", "o", "r", "a"].map(w => `<span><i class="m-${w}"></i>${WARNA_KALI[w]} (${c[w]})</span>`).join("")}</div>
+  <p class="mut"><small>Angka di kotak = waktu jawaban benar tercepat (detik). Tabel cermin: 7 × 8 dan 8 × 7 dihitung satu pasangan, jadi ada 55 pasangan. Angka dalam kurung = banyak pasangan.</small></p>`;
+}
 function logSession(e) { P.log.push(e); P.log = P.log.slice(-60); LOGD = true; sched(); }
 function sync(s) { SYNC = s; const e = $id("sync"); if (e) e.textContent = s; }
 function sched() { clearTimeout(ft); ft = setTimeout(flush, 1200); sync("Belum tersimpan"); }
@@ -286,7 +380,7 @@ function subscribe() {
     if (!fromCache && CUR) salinSimpan(CUR);
     if (!READY) { READY = true; clearTimeout(slowT); clearTimeout(amanT); onReady(); }
     else refreshP();
-    if (scr !== "home") render(false);
+    if (!LAYAR_ANAK.has(scr)) render(false);
   }, e => { ERR = (e && e.code) || "error"; MSG = errText(e); clearTimeout(slowT); if (scr === "muat") render(true); }));
   UN.push(B.watchBank(FID, list => {
     const f = list.find(b => b.id === FINAL_DOC);
@@ -294,7 +388,7 @@ function subscribe() {
     BANKS = list.filter(b => b.id !== FINAL_DOC).map(b => ({ id: b.id, judul: b.data.judul || b.id, items: Array.isArray(b.data.items) ? b.data.items : [] }))
       .sort((a, b) => String(a.judul).localeCompare(String(b.judul)));
     rebuild();
-    if (scr === "dash" || scr === "home" || scr === "riwayat") render(false);
+    if (scr === "dash" || scr === "riwayat" || LAYAR_ANAK.has(scr)) render(false);
   }, () => { /* soal tambahan tidak wajib */ }));
   lambat();
 }
@@ -303,7 +397,7 @@ function onReady() {
   const r = ls.get("mat.anak");
   if (r && KIDS[r]) pilih(r); else { scr = "pilih"; render(true); }
 }
-function refreshP() { if (CUR && KIDS[CUR] && !DQ.size && !DD.size && !LOGD && !PEND && !Z) P = norm(clone(dataAnak(CUR))); }
+function refreshP() { if (CUR && KIDS[CUR] && !DQ.size && !DD.size && !LOGD && !PEND && !Z && !KZ) P = norm(clone(dataAnak(CUR))); }
 function pilih(id) {
   if (!KIDS[id]) return;
   CUR = id; P = norm(clone(dataAnak(id))); DQ.clear(); DD.clear(); LOGD = false; ls.set("mat.anak", id); sync(""); pakaiAntre(id); scr = "home"; render(true);
@@ -387,8 +481,8 @@ A.delKid = async d => {
   try { await B.deleteKid(FID, d.id); delete KIDS[d.id]; if (CUR === d.id) { CUR = null; P = null; ls.del("mat.anak"); } } catch (e) { /* tampilkan ulang */ }
   CONFIRM = null; render(true);
 };
-A.openDash = () => { if (!PARENT) return; scr = "dash"; render(true); };
-A.tutupDash = () => { CONFIRM = null; CONFIRMB = null; RWK = null; scr = CUR ? "home" : "pilih"; render(true); };
+A.openDash = () => { if (!PARENT) return; go("dash"); };
+A.tutupDash = () => { CONFIRM = null; CONFIRMB = null; RWK = null; up(); };
 A.keluarAkun = async () => {
   await flush();
   try { await B.logout(); await B.signAnon(); } catch (e) { /* abaikan */ }
@@ -427,9 +521,10 @@ A.bankDel = async d => { try { await B.delBank(FID, d.id); } catch (e) { MSGB = 
 // ---------- tampilan ----------
 function typing() { const a = document.activeElement; return !!a && a.tagName === "INPUT"; }
 function render(force) {
-  if (!force && (Z || typing())) return;
+  if (!force && (Z || KZ || typing())) return;
   net();
-  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, riwayat: vRiwayat })[scr](); }
+  try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, riwayat: vRiwayat,
+    tugas: vTugas, topik: vTopik, simulasi: vSimulasi, final: vFinal, kali: vKali, prestasi: vPrestasi, materi: vMateri })[scr](); }
   catch (e) {
     // Jangan diam-diam macet: tampilkan pesan galat dan jalan keluar.
     $.innerHTML = `<h1>Latihan Matematika</h1><div class="note" role="alert">Halaman tidak bisa ditampilkan (${esc((e && e.message) || e)}).</div>
@@ -495,7 +590,7 @@ function simRow(s, i) {
   return `<p><b>${esc(s.nama)}</b><br><small class="mut">${SIMB && all ? `${c} dari ${all} soal belum benar · ` : ""}${info}</small><br>${act}</p>`;
 }
 document.addEventListener("change", e => {
-  if (e.target && e.target.id === "simb") { SIMB = e.target.checked; ls.set("mat.simBelum", SIMB ? "1" : "0"); if (scr === "home" && !Z) render(true); }
+  if (e.target && e.target.id === "simb") { SIMB = e.target.checked; ls.set("mat.simBelum", SIMB ? "1" : "0"); if (scr === "simulasi" && !Z) render(true); }
 });
 // ---------- rencana OSN ----------
 // Minggu ke berapa hari ini di rencana (bisa < 1 sebelum mulai, atau > 36 setelah selesai).
@@ -545,6 +640,7 @@ function rnCard() {
   <p class="mut"><small>${topik}${w.y ? " · " + (w.y === "isian" ? "isian singkat" : "pilihan ganda") : ""}${list.length ? " · " + ok + " dari " + list.length + " soal sudah benar" : ""}</small></p>
   ${list.length ? `<button data-act="rnLat" data-i="${i}">Latihan ${Math.min(n, list.length)} soal</button>` : `<p class="mut"><small>Belum ada soal untuk materi ini. Orang tua bisa mengunggahnya di dashboard.</small></p>`}
   ${si >= 0 ? `<button class="g" data-act="sim" data-i="${si}">Simulasi ${esc(w.sim)}</button>` : ""}
+  ${materiUntuk(tp.t).length ? `<div class="hd">Materi singkat</div>${materiUntuk(tp.t).map(j => `<button class="g lebar" data-act="materi" data-i="${j}">📖 ${esc(MATERI[j].j)}</button>`).join("")}` : ""}
   ${nav}</div>`;
 }
 // ---------- program liburan (tugas harian) ----------
@@ -570,10 +666,11 @@ function lbCard() {
   if (h.t && st.lat.length) { const l = st.lat[st.lat.length - 1]; done.push("Latihan sudah dikerjakan (" + l.k + "/" + l.n + " benar)"); }
   (h.sim || []).forEach((nm, j) => { const x = st.sims[j]; if (x.length) { const l = x[x.length - 1]; done.push("Simulasi " + nm + ": " + l.k + "/" + l.n + " benar"); } });
   const nav = `<p><button class="g" data-act="lbGo" data-d="-1" ${i <= 1 ? "disabled" : ""}>‹ Kemarin</button><button class="g" data-act="lbGo" data-d="1" ${i >= N ? "disabled" : ""}>Besok ›</button>${RD && RD !== now && now >= 1 ? `<button class="g" data-act="lbGo" data-d="0">Hari ini</button>` : ""}</p>`;
-  return `<div class="card"><h2>${st.selesai ? "✓ " : ""}Tugas ${i === now ? "hari ini" : "hari ke-" + i}</h2>
+  return `<div class="card"><h2>${st.selesai ? "✓ " : ""}Tugas ${i === now ? "hari ini" : "hari ke-" + i}</h2>${i === now && st.selesai ? `<p class="poin">Tugas hari ini selesai. Bonus ${POIN_TUGAS} poin sudah masuk!</p>` : i === now ? `<p class="mut"><small>Selesaikan tugas hari ini untuk bonus ${POIN_TUGAS} poin.</small></p>` : ""}
   <small class="mut">${kap} · Hari ${i} dari ${N} · ${esc(tgl)} · Program liburan</small>
   <p><b>${esc(h.m)}</b></p>
   <ol class="tugas">${h.x.map(t => `<li>${esc(t)}</li>`).join("")}</ol>
+  ${MATERI[i] ? `<button class="g lebar" data-act="materi" data-i="${i}">📖 Materi singkat: ${esc(MATERI[i].j)}</button>` : ""}
   ${done.length ? `<p class="mut"><small>${done.map(esc).join(" · ")}</small></p>` : ""}
   ${h.t ? (list.length ? `<p class="mut"><small>${esc(rnTopik(h).t.join(", "))} · ${D.length ? D.length + " soal khusus hari ini, " + baru + " belum pernah dikerjakan" : ok + " dari " + list.length + " soal sudah benar"}</small></p><button data-act="lbLat" data-i="${i}">Latihan ${Math.min(n, list.length)} soal</button>` : `<p class="mut"><small>Belum ada soal untuk materi ini. Orang tua bisa mengunggahnya di dashboard.</small></p>`) : ""}
   ${(h.sim || []).map(nm => lbSimBtn(h, i, nm, now)).join("")}
@@ -609,21 +706,168 @@ A.lbFin = d => {
 A.rnGo = d => { const k = +d.d, N = RENCANA.length, cur = RW || Math.min(Math.max(rnNow(), 1), N + 1); RW = k === 0 ? 0 : Math.min(Math.max(cur + k, 1), N); if (RW === rnNow()) RW = 0; render(true); };
 A.rnLat = d => { const i = +d.i, w = RENCANA[i - 1]; if (!w) return; const tp = rnTopik(w); start(rnPilih(rnList(w), w.n || 10), false, 0, "Rencana M" + i + " · " + (tp.lemah || (tp.t.length > 4 ? "Semua topik" : tp.t.join(", ")))); };
 
-function vHome() {
-  const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
-  const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
-  const td = P.days[dayKey()], nToday = td ? td.n : 0;
-  $.innerHTML = `<div class="top"><div><h1>Halo, ${esc(P.name)}</h1><small class="mut">${nToday ? `Hari ini sudah ${nToday} soal dijawab.` : "Ayo mulai latihan hari ini."} · ${Q.length} soal · ID ${esc(FID.slice(0, 5))}</small></div>
-  <div class="right"><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small><button class="g" data-act="ganti">Ganti</button></div></div>
-  <p id="w" class="mut" role="status"></p>
-  <p><button class="g" data-act="tes"><small>Tes koneksi</small></button> <small id="tesw" class="mut" role="status"></small></p>
-  ${lbAktif() ? lbCard() : rnCard()}
-  <div class="card"><h2>Latihan per topik</h2><select id="ft" aria-label="Topik"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select><select id="fl" aria-label="Tingkat"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select><br><button data-act="lat">Mulai latihan</button></div>
-  ${finCard()}
-  <div class="card"><h2>Simulasi ujian</h2><label class="chk"><input id="simb" type="checkbox" ${SIMB ? "checked" : ""}><span>Hanya soal yang belum dijawab benar</span></label>${SIMS.map(simRow).join("")}</div>
-  <div class="card"><h2>Ulangi soal yang salah</h2><p class="mut">${wr} soal menunggu</p><button ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>
-  <div class="card"><h2>Perkembangan</h2>${rows}</div>`;
+// ---------- beranda (menu) dan layar menu ----------
+function levelInfo() {
+  const tot = totalPoin(P.days), Lv = level(tot), a = perlu(Lv), b = perlu(Lv + 1);
+  return { tot: tot, L: Lv, pct: Math.round((tot - a) / (b - a) * 100), sisa: b - tot };
 }
+function heroCard() {
+  const li = levelInfo(), td = P.days[dayKey()] || {};
+  return `<section class="hero"><div class="lv"><span><b>Level ${li.L}</b> · ${esc(judul(li.L))}</span><span class="poin">${li.tot.toLocaleString("id-ID")} poin</span></div>
+  <div class="bar" role="img" aria-label="Menuju level ${li.L + 1}: ${li.pct}%"><i style="width:${li.pct}%"></i></div><small>${li.sisa.toLocaleString("id-ID")} poin lagi ke Level ${li.L + 1}</small>
+  <div class="statbaris"><div class="stat"><b>🔥 ${streak(P.days)}</b><span>hari beruntun</span></div><div class="stat"><b>${poinHari(td)}</b><span>poin hari ini</span></div><div class="stat"><b>${(td.n || 0) + (td.x || 0)}</b><span>soal hari ini</span></div></div></section>`;
+}
+const tile = (s, cls, ik, judulT, sub, cek) => `<button class="tile ${cls}" data-act="menu" data-s="${s}">${cek ? `<span class="cek">✓</span>` : ""}<span class="ik" aria-hidden="true">${ik}</span><b>${judulT}</b><small>${sub}</small></button>`;
+function vHome() {
+  const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
+  let tg;
+  if (lbAktif()) {
+    const now = lbNow(), i = Math.min(Math.max(now, 1), LIBUR.length), h = LIBUR[i - 1];
+    tg = tile("tugas", "t1", "📅", now < 1 ? "Tugas liburan" : "Tugas hari ini", esc("Hari " + i + " · " + h.m.split(/[:(,]/)[0]), now >= 1 && lbStatus(i, P.log).selesai);
+  } else {
+    const now = rnNow(), N = RENCANA.length, i = Math.min(Math.max(now, 1), N);
+    tg = tile("tugas", "t1", "📅", "Latihan minggu ini", esc(now > N ? "Rencana selesai" : "Minggu " + i + " · " + RENCANA[i - 1].m.split(/[:(,]/)[0]));
+  }
+  const fin = finAktif().length, c = kaliRingkas(P.q);
+  const tiles = [tg,
+    tile("topik", "t2", "🎯", "Latihan topik", wr ? wr + " soal salah menunggu diulang" : "Pilih topik dan tingkat"),
+    tile("simulasi", "t3", "⏱️", "Simulasi", "OSN, IMC, IOB, JSO"),
+    fin ? tile("final", "t4", "🏆", "Simulasi Final", "Soal baru, tanpa pembahasan") : "",
+    tile("kali", "t5", "✖️", "Perkalian 1–10", "Lancar " + c.g + " dari 55"),
+    tile("prestasi", "t6" + (fin ? "" : " lebar2"), "🏅", "Prestasiku", "Lencana dan perkembangan")];
+  $.innerHTML = `<div class="kepala"><span class="ava" aria-hidden="true">${esc(String(P.name).charAt(0).toUpperCase())}</span><span class="nama"><b>Halo, ${esc(P.name)}!</b><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small></span><button class="g" data-act="ganti">Ganti</button></div>
+  ${heroCard()}
+  <p id="w" class="mut" role="status"></p>
+  <nav class="menu" aria-label="Menu latihan">${tiles.join("")}</nav>
+  <div class="kaki"><button class="g" data-act="tes">Tes koneksi</button>${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}<br><small id="tesw" class="mut" role="status"></small><br><small class="mut">${Q.length} soal · ID ${esc(FID.slice(0, 5))} · versi ${VERSI}</small></div>`;
+}
+A.menu = d => { if (LAYAR_ANAK.has(d.s)) go(d.s); };
+A.naik = () => up();
+const kepalaMenu = (judulT, sub) => `<div class="kembali"><button class="g" data-act="naik" aria-label="Kembali">‹ Kembali</button><h1>${judulT}</h1></div>${sub ? `<p class="mut"><small>${sub}</small></p>` : ""}<p id="w" class="mut" role="status"></p>`;
+function vTugas() {
+  $.innerHTML = kepalaMenu(lbAktif() ? "📅 Tugas harian" : "📅 Latihan minggu ini") + (lbAktif() ? lbCard() : rnCard());
+}
+function vTopik() {
+  const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
+  $.innerHTML = kepalaMenu("🎯 Latihan topik", "Setiap jawaban benar dapat poin: mudah 10, sedang 15, sulit 20. Benar 3 kali berturut-turut dapat bonus kombo.") +
+  `<div class="card"><h2>Pilih latihan</h2><label class="field"><b>Topik</b><select id="ft" class="lebar"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select></label>
+  <label class="field"><b>Tingkat</b><select id="fl" class="lebar"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select></label><button class="lebar" data-act="lat">Mulai latihan</button></div>
+  <div class="card"><h2>🔁 Ulangi soal yang salah</h2><p class="mut">${wr ? wr + " soal menunggu. Kalau sekarang benar, poinnya tetap dapat." : "Tidak ada soal yang salah. Hebat!"}</p><button class="lebar" ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>`;
+}
+function vSimulasi() {
+  $.innerHTML = kepalaMenu("⏱️ Simulasi ujian", "Seperti ujian sungguhan: ada waktu, pembahasan muncul di akhir. Poin dihitung setelah selesai, ditambah bonus 30 poin bila dikerjakan sampai habis.") +
+  `<div class="card"><label class="chk"><input id="simb" type="checkbox" ${SIMB ? "checked" : ""}><span>Hanya soal yang belum dijawab benar</span></label>${SIMS.map(simRow).join("")}</div>`;
+}
+function vFinal() {
+  $.innerHTML = kepalaMenu("🏆 Simulasi Final") + (finCard() || `<div class="card"><p class="mut">Belum ada Simulasi Final yang dibuka orang tua.</p></div>`);
+}
+function lencana() {
+  const q = P.q, days = P.days, c = kaliRingkas(q);
+  let benarN = 0; Object.keys(q).forEach(k => { if (!isKali(k) && q[k]) benarN += q[k].b || 0; });
+  let tugasN = 0; for (let j = 1; j <= LIBUR.length; j++) if (lbStatus(j, P.log).selesai) tugasN++;
+  const st = streak(days), fin = P.log.some(l => l && l.f && (l.st === "s" || l.st === "w")), Lv = level(totalPoin(days));
+  return [["🎯", "Tugas harian pertama", tugasN >= 1], ["🏅", "5 tugas harian", tugasN >= 5], ["🗓️", "Semua tugas liburan", tugasN >= LIBUR.length],
+    ["🔥", "Rentetan 3 hari", st >= 3], ["🌋", "Rentetan 7 hari", st >= 7], ["💪", "100 jawaban benar", benarN >= 100], ["🏆", "500 jawaban benar", benarN >= 500],
+    ["⚡", "10 perkalian kilat (hijau)", c.g >= 10], ["👑", "Semua perkalian hijau", c.g >= 55], ["🎓", "Simulasi Final selesai", fin], ["⭐", "Level 10", Lv >= 10]];
+}
+function vPrestasi() {
+  const rows = T.map(t => { let b = 0, n = 0; Q.filter(x => x.t === t).forEach(q => { const r = P.q[q.id]; if (r) { b += r.b; n += r.b + r.s; } }); const p = n ? Math.round(b / n * 100) : 0; return `<div class="row"><span>${esc(t)}</span><div class="bar"><i class="${p >= 75 ? "" : p >= 50 ? "w" : "b"}" style="width:${p}%"></i></div><small>${n ? p + "%" : "–"}</small></div>`; }).join("");
+  const lc = lencana();
+  $.innerHTML = kepalaMenu("🏅 Prestasiku") + heroCard() +
+  `<div class="card"><h2>Lencana · ${lc.filter(x => x[2]).length} dari ${lc.length}</h2><div class="lencana">${lc.map(l => `<span class="${l[2] ? "" : "mati"}">${l[0]} ${esc(l[1])}</span>`).join("")}</div></div>
+  <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal</li></ul></div>
+  <div class="card"><h2>Perkembangan per topik</h2>${rows || `<p class="mut">Belum ada data.</p>`}</div>`;
+}
+
+// ---------- materi singkat ----------
+A.materi = d => { MI = +d.i; MAT_DARI = scr; go("materi"); };
+function vMateri() {
+  const m = MATERI[MI], h = LIBUR[MI - 1];
+  if (!m || !h) { scr = induk("materi") || "home"; return render(true); }
+  const d = P.days[dayKey()] || {}, sudah = Array.isArray(d.m) && d.m.includes(MI);
+  $.innerHTML = kepalaMenu(`${m.e} Materi singkat`, "Hari " + MI + " · " + esc(tglPendek(lbTgl(MI)))) +
+  `<div class="materi"><div class="card"><h2>${esc(m.j)}</h2><ul class="ide">${m.ide.map(x => `<li>${x}</li>`).join("")}</ul>${m.gambar ? `<div class="fig">${m.gambar}</div>` : ""}</div>
+  ${m.contoh ? `<div class="card"><h2>Contoh</h2>${m.contoh.map(c => `<div class="contoh"><p><b>${c[0]}</b></p><p>${c[1]}</p></div>`).join("")}</div>` : ""}
+  ${m.coba ? `<div class="card"><h2>Coba sendiri</h2><p class="mut"><small>Kerjakan di kertas dulu, baru buka jawabannya.</small></p>${m.coba.map(c => `<details><summary>${c[0]}</summary><div>${c[1]}</div></details>`).join("")}</div>` : ""}
+  ${m.awas ? `<div class="card"><h2>Hati-hati</h2><ul class="awas">${m.awas.map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}
+  <div class="note">Masih bingung? Tidak apa-apa. Tandai bagian yang belum paham, lalu tanyakan ke Ayah atau Bunda.</div>
+  <button class="lebar" data-act="materiBaca" ${sudah ? "disabled" : ""}>${sudah ? "✓ Sudah dibaca hari ini" : "Aku sudah membaca · +" + POIN_MATERI + " poin"}</button>
+  <button class="g lebar" data-act="naik">Kembali ke tugas</button></div>`;
+}
+A.materiBaca = () => {
+  const d = hariRec(P, Date.now()); if (!Array.isArray(d.m)) d.m = [];
+  if (d.m.includes(MI)) return;
+  d.m.push(MI); tambahPoin(POIN_MATERI); toast("Hebat, sudah belajar! +" + POIN_MATERI + " poin"); render(true);
+};
+// Tombol materi untuk rencana mingguan: materi liburan yang topiknya sama dengan topik minggu itu.
+function materiUntuk(topik) { const ts = new Set(topik); return LIBUR.map((h, j) => j + 1).filter(j => MATERI[j] && LIBUR[j - 1].t && LIBUR[j - 1].t.some(t => ts.has(t))).slice(0, 4); }
+
+// ---------- perkalian 1–10 ----------
+function vKali() {
+  if (KZ) return vKaliMain();
+  const c = kaliRingkas(P.q), td = P.days[dayKey()] || {};
+  $.innerHTML = kepalaMenu("✖️ Perkalian 1–10", "Ketik jawabannya secepat dan setepat mungkin. Makin cepat, makin banyak poin.") +
+  `<div class="card"><h2>Mulai tantangan</h2><div class="baris">${[5, 7, 10].map(n => `<button data-act="kaliMulai" data-n="${n}">${n} soal</button>`).join("")}</div>
+  <p class="mut"><small>Benar kurang dari 3 detik: 10 poin · 3 sampai 5 detik: 7 · sampai 10 detik: 4 · lebih lama: 2. Semua benar: bonus 10.</small></p></div>
+  <div class="card"><h2>Peta perkalianmu</h2><div class="stats"><div class="stat"><b>${c.g}</b><small>pasangan lancar</small></div><div class="stat"><b>${c.a}</b><small>belum pernah muncul</small></div><div class="stat"><b>${td.x || 0}</b><small>dijawab hari ini</small></div></div>
+  <details><summary>Lihat tabel warna</summary>${kaliTabel(P.q)}${kaliLegenda(P.q)}</details></div>`;
+}
+A.kaliMulai = d => {
+  const n = Math.min(10, Math.max(5, +d.n || 5));
+  const list = shuf(PASANG).slice(0, n).map(([a, b]) => (Math.random() < 0.5 ? [a, b] : [b, a]));
+  clearTimeout(kNext); clearInterval(ktm);
+  KZ = { list: list, i: 0, v: "", res: [], pt: 0, t0: Date.now(), q0: Date.now(), fb: null, done: false, bonus: 0 };
+  ktm = setInterval(kaliJam, 100);
+  render(true);
+};
+function kaliJam() { const e = $id("kj"); if (e && KZ && !KZ.fb && !KZ.done) e.textContent = "⏱ " + detik(Date.now() - KZ.q0) + " detik"; }
+function vKaliMain() {
+  const z = KZ;
+  if (z.done) {
+    const ok = z.res.filter(r => r.ok).length, mnt = Math.round((z.res.length ? z.res[z.res.length - 1].at - z.t0 : 0) / 1000);
+    $.innerHTML = `<h1 class="pop">${ok === z.list.length ? "Sempurna! 🎉" : ok >= z.list.length * 0.7 ? "Bagus sekali! 👏" : "Terus berlatih! 💪"}</h1>
+    <div class="stats"><div class="stat"><b>${ok}/${z.list.length}</b><small>benar</small></div><div class="stat"><b class="poin">+${z.pt + z.bonus}</b><small>poin${z.bonus ? " (bonus " + z.bonus + ")" : ""}</small></div><div class="stat"><b>${mnt}</b><small>detik</small></div></div>
+    <div class="card">${z.res.map(r => `<div class="ses"><span>${r.a} × ${r.b} = ${r.ok ? r.a * r.b : `<s>${esc(r.v)}</s> ${r.a * r.b}`}</span><span><span class="tag ${r.ok ? "ok" : "bad"}">${detik(r.ms)} dtk</span> ${r.pt ? "+" + r.pt : ""}</span></div>`).join("")}</div>
+    <div class="baris"><button data-act="kaliMulai" data-n="${z.list.length}">Main lagi</button><button class="g" data-act="kaliKeluar">Selesai</button></div>`;
+    return;
+  }
+  const [a, b] = z.list[z.i], fb = z.fb;
+  $.innerHTML = `<div class="top"><button class="g" data-act="kaliKeluar">← Keluar</button><b>${z.i + 1}/${z.list.length}</b><b class="poin">${z.pt} poin</b></div>
+  <div class="bar" style="margin:6px 0 10px"><i class="p" style="width:${Math.round(z.i / z.list.length * 100)}%;background:var(--pri)"></i></div>
+  <div class="card"><p id="kj" class="jam" role="timer">${fb ? "⏱ " + detik(fb.ms) + " detik" : "⏱ 0,0 detik"}</p>
+  <p class="kali-soal" aria-live="polite">${a} × ${b} = <span id="kv" class="kali-isi">${esc(fb ? fb.v : z.v) || "?"}</span></p>
+  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>` : `${a} × ${b} = ${a * b}`}</div>` : ""}
+  ${fb && !fb.ok ? `<button class="lebar" data-act="kaliLanjut" style="margin-top:12px">Lanjut</button>` : fb ? "" : `<div class="pad" role="group" aria-label="Tombol angka">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-act="kaliKetik" data-k="${k}">${k}</button>`).join("")}<button data-act="kaliHapus" aria-label="Hapus">⌫</button><button data-act="kaliKetik" data-k="0">0</button><button class="jawab" data-act="kaliJawab">Jawab</button></div>`}</div>`;
+}
+A.kaliKetik = d => { if (!KZ || KZ.fb || KZ.done) return; if (KZ.v.length < 3) KZ.v += d.k; const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
+A.kaliHapus = () => { if (!KZ || KZ.fb || KZ.done) return; KZ.v = KZ.v.slice(0, -1); const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
+A.kaliJawab = () => {
+  const z = KZ; if (!z || z.fb || z.done || !z.v) return;
+  const ts = Date.now(), ms = ts - z.q0, [a, b] = z.list[z.i], ok = +z.v === a * b, pt = kaliPoin(ok, ms);
+  const id = applyKali(P, a, b, ok, ms, ts); DQ.add(id); DD.add(dayKey(ts));
+  z.res.push({ a: a, b: b, v: z.v, ok: ok, ms: ms, pt: pt, at: ts }); z.pt += pt; z.fb = { ok: ok, ms: ms, pt: pt, v: z.v };
+  if (pt) tambahPoin(pt); else sched();
+  render(true);
+  if (ok) kNext = setTimeout(A.kaliLanjut, 800);
+};
+A.kaliLanjut = () => {
+  const z = KZ; clearTimeout(kNext); if (!z || !z.fb) return;
+  z.fb = null; z.v = ""; z.i++;
+  if (z.i >= z.list.length) {
+    z.done = true; clearInterval(ktm);
+    if (z.res.every(r => r.ok)) { z.bonus = 10; tambahPoin(10); }
+    flush();
+  } else z.q0 = Date.now();
+  render(true);
+};
+A.kaliKeluar = () => { clearTimeout(kNext); clearInterval(ktm); KZ = null; flush(); render(true); };
+// Papan ketik fisik (laptop/tablet dengan keyboard) juga bisa dipakai.
+document.addEventListener("keydown", e => {
+  if (scr !== "kali" || !KZ || KZ.done || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-9]$/.test(e.key)) { e.preventDefault(); A.kaliKetik({ k: e.key }); }
+  else if (e.key === "Backspace") { e.preventDefault(); A.kaliHapus(); }
+  else if (e.key === "Enter") { e.preventDefault(); if (KZ.fb) A.kaliLanjut(); else A.kaliJawab(); }
+});
 
 // ---------- simulasi final ----------
 function finList(f) { return QF.filter(q => String(q.s).indexOf(f.src) === 0 && (!f.tipe || (f.tipe === "isian") === !q.o)); }
@@ -656,7 +900,7 @@ A.finMulai = d => {
 // ---------- latihan ----------
 function start(list, sm, t, label, final) {
   if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
-  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final }; clearInterval(tm);
+  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final, pt: 0, pts: [], kombo: 0, ks: [] }; clearInterval(tm);
   if (sm) { Z.rec = new Set(); Z.le = { t: Z.t0, l: label, n: list.length, k: 0, s: 0, y: "s", st: "m", a: 0, e: 0 }; if (Z.fin) Z.le.f = 1; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
@@ -664,21 +908,29 @@ function start(list, sm, t, label, final) {
 A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => tersedia(q) && (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
 A.sim = d => { const s = SIMS[+d.i], l = simList(s, SIMB); if (SIMB && !l.length) { warn("Semua soal simulasi ini sudah dijawab benar."); return; } start(shuf(l).slice(0, s.n), true, s.m * 60, s.nama + (SIMB ? " (belum benar)" : "")); };
 A.ulang = () => start(shuf(Q.filter(q => P.q[q.id] && P.q[q.id].last === 0)), false, 0, "Ulangi soal salah");
-A.goHome = () => { clearInterval(tm); if (Z && Z.sm && !Z.done && Z.ans.some(x => x !== undefined)) finEarly(); Z = null; scr = "home"; flush(); render(true); };
+// Keluar dari latihan: kembali ke layar menu asal latihan (scr tidak berubah selama latihan).
+A.goHome = () => { clearInterval(tm); if (Z && Z.sm && !Z.done && Z.ans.some(x => x !== undefined)) finEarly(); Z = null; flush(); render(true); window.scrollTo(0, 0); };
 function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 60), s = Z.t % 60; e.textContent = "⏱ " + m + ":" + String(s).padStart(2, "0"); } }
 function show() {
   const q = Z.list[Z.i], a = Z.ans[Z.i], fb = !Z.sm && a !== undefined;
-  $.innerHTML = `<div class="top"><button class="g" data-act="goHome">← Keluar</button><b>${Z.i + 1}/${Z.list.length}</b>${Z.sm ? `<b id="tm"></b>` : ""}</div>
+  $.innerHTML = `<div class="top"><button class="g" data-act="goHome">← Keluar</button><b>${Z.i + 1}/${Z.list.length}</b>${Z.sm ? `<b id="tm"></b>` : `<b class="poin">${Z.pt} poin</b>`}</div>
+  <div class="bar" style="margin:6px 0 0"><i style="width:${Math.round(Z.i / Z.list.length * 100)}%;background:var(--pri)"></i></div>
   <div class="card"><small class="mut">${Z.fin ? "Simulasi Final · " + esc(q.k || q.t) : esc(q.t) + " · " + L[q.l] + " · " + esc(q.s)}</small><p class="q">${q.q}</p>
-  ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}">${"ABCD"[k]}. ${o}</button>`; }).join("")}
+  ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}"><span class="hr">${"ABCDEFGH"[k]}</span><span>${o}</span></button>`; }).join("")}
   ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" autocomplete="off" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>
   <div class="kp" role="group" aria-label="Tombol tambahan">${KP.map(([c, t, l]) => `<button type="button" class="g" data-act="sisip" data-c="${c}" aria-label="${l}" ${fb ? "disabled" : ""}>${t}</button>`).join("")}</div>
-  ${fb ? "" : `<small class="mut">Pecahan: ketik 3/4. Pecahan campuran: 1 1/2 (pakai spasi).</small>`}`}${fb ? `<div class="exp" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."}</b><br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
+  ${fb ? "" : `<small class="mut">Pecahan: ketik 3/4. Pecahan campuran: 1 1/2 (pakai spasi).</small>`}`}${fb ? `<div class="exp ${cek(q, a) ? "ok" : "no"}" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."} <span class="poin">+${Z.pts[Z.i] || 0} poin</span>${Z.ks[Z.i] >= 3 ? ` <span class="kombo">kombo ${Z.ks[Z.i]}!</span>` : ""}</b>${cek(q, a) ? "" : `<br><small>Poin karena sudah mencoba. Baca pembahasannya ya.</small>`}<br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
   <button ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
   upd();
   const inp = $id("in"); if (inp && !inp.disabled && a === undefined) inp.focus();
 }
-A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) answer(q, cek(q, k), k); show(); };
+A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) { answer(q, cek(q, k), k); poinLatihan(q, cek(q, k)); } show(); };
+// Poin latihan (bukan simulasi): langsung dihitung tiap jawaban. Benar 3 kali beruntun atau lebih: bonus kombo.
+function poinLatihan(q, ok) {
+  Z.kombo = ok ? Z.kombo + 1 : 0;
+  const n = ok ? poinBenar(q) + (Z.kombo >= 3 ? POIN_KOMBO : 0) : POIN_SALAH;
+  Z.pts[Z.i] = n; Z.ks[Z.i] = Z.kombo; Z.pt += n; tambahPoin(n);
+}
 // Papan kecil di bawah kotak isian: keyboard angka di HP tidak punya "/" (dan kadang tidak punya "-" atau spasi).
 const KP = [["/", "/", "garis miring"], ["-", "−", "tanda minus"], [",", ",", "koma"], [" ", "spasi", "spasi"]];
 A.sisip = d => {
@@ -689,12 +941,13 @@ A.sisip = d => {
 // Tekan tombol papan kecil tanpa memindahkan fokus dari kotak jawaban, supaya keyboard HP tetap terbuka.
 document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".kp button")) e.preventDefault(); });
 document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest(".kp button")) e.preventDefault(); });
-A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) answer(q, cek(q, v), v); show(); };
+A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) { answer(q, cek(q, v), v); poinLatihan(q, cek(q, v)); } show(); };
 A.nxt = () => { if (Z.sm) simSave(Z.i); if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
 // Simulasi: jawaban satu soal disimpan saat anak menekan Lanjut; catatan sesi diperbarui di tiap langkah.
 function simSave(i) {
   if (!Z.sm || Z.rec.has(i)) return;
-  const q = Z.list[i]; answer(q, Z.ans[i] === undefined ? false : cek(q, Z.ans[i]), Z.ans[i]); Z.rec.add(i);
+  const q = Z.list[i], ok = Z.ans[i] === undefined ? false : cek(q, Z.ans[i]); answer(q, ok, Z.ans[i]); Z.rec.add(i);
+  const n = ok ? poinBenar(q) : Z.ans[i] === undefined ? 0 : POIN_SALAH; Z.pt += n; tambahPoin(n);
   simLog();
 }
 function simLog(st) {
@@ -716,14 +969,29 @@ function fin() {
   const w = AL.filter((q, i) => !cek(q, Z.ans[i])), n = AL.length - w.length, by = {};
   AL.forEach((q, i) => { by[q.t] = by[q.t] || [0, 0]; by[q.t][1]++; if (cek(q, Z.ans[i])) by[q.t][0]++; });
   if (!Z.sm) logSession({ t: Date.now(), l: Z.label, n: AL.length, k: n, s: Math.round((Date.now() - Z.t0) / 1000), y: "l" });
+  // Bonus: selesai latihan atau simulasi, semua benar, dan tugas hari ini selesai.
+  const L0 = level(totalPoin(P.days)), bon = [];
+  const b1 = Z.sm ? POIN_SIM : POIN_SESI; tambahPoin(b1); bon.push(["selesai", b1]);
+  if (n === AL.length) { tambahPoin(POIN_SEMPURNA); bon.push(["semua benar", POIN_SEMPURNA]); }
+  const tb = tugasBonus(); if (tb) bon.push(["tugas hari ini selesai", tb]);
+  Z.bon = bon; Z.naik = level(totalPoin(P.days)) > L0 ? level(totalPoin(P.days)) : 0;
   flush();
+  if (Z.naik) toast("Naik ke Level " + Z.naik + "! " + judul(Z.naik));
+  else if (tb) toast("Tugas hari ini selesai! Bonus " + tb + " poin");
   if (Z.fin) { finHasil(AL, n); return; }
-  $.innerHTML = `<h1>Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
+  $.innerHTML = `<h1 class="pop">Hasil: ${n}/${AL.length}</h1><p class="mut">${n === AL.length ? "Sempurna! Hebat sekali!" : n >= AL.length * 0.7 ? "Bagus sekali, terus berlatih!" : "Tidak apa-apa. Pelajari pembahasannya lalu coba lagi."}</p>
+  ${poinHasil()}
   <div class="card">${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
   ${w.length ? `<h2>Pembahasan soal yang salah</h2>` + w.map(q => `<div class="card"><small class="mut">${esc(q.t)}</small><p class="q">${q.q}</p>${q.g ? `<div class="fig">${q.g}</div>` : ""}<div class="exp">Jawaban: ${q.o ? q.o[q.a] : esc(q.a)}<br>${q.p}</div></div>`).join("") : ""}
-  <button data-act="goHome">Kembali ke beranda</button>`;
+  <button class="lebar" data-act="goHome">Kembali ke menu</button>`;
 }
 
+// Kotak poin di layar hasil: poin dari jawaban, bonus, dan kabar naik level.
+function poinHasil() {
+  const tot = Z.pt + (Z.bon || []).reduce((s, b) => s + b[1], 0);
+  return `<div class="hero pop"><div class="lv"><b class="poin">+${tot} poin</b><span>${Z.naik ? "🎉 Naik ke Level " + Z.naik + ": " + esc(judul(Z.naik)) : "Level " + level(totalPoin(P.days))}</span></div>
+  <small>${Z.pt} dari jawaban${(Z.bon || []).map(b => " · bonus " + esc(b[0]) + " " + b[1]).join("")}</small></div>`;
+}
 // Hasil Simulasi Final: hanya nilai, tanpa soal, kunci, atau pembahasan.
 function finHasil(AL, n) {
   const by = {};
@@ -733,13 +1001,14 @@ function finHasil(AL, n) {
   $.innerHTML = `<h1>Nilai Simulasi Final</h1><p class="mut">${esc(String(Z.label).replace(/^Simulasi Final · /, ""))}</p>
   <div class="stats"><div class="stat"><b>${nilai}</b><small>nilai (0–100)</small></div><div class="stat"><b>${n}/${AL.length}</b><small>jawaban benar</small></div><div class="stat"><b>${dij}</b><small>soal dijawab</small></div><div class="stat"><b>${mnt}</b><small>menit</small></div></div>
   <p>${nilai === 100 ? "Sempurna! Hebat sekali!" : nilai >= 80 ? "Bagus sekali! Kamu sudah siap." : nilai >= 60 ? "Cukup baik. Tetap teliti dan tenang ya." : "Tidak apa-apa. Ini latihan, bukan ujian sesungguhnya."}</p>
+  ${poinHasil()}
   <div class="card"><div class="hd">Nilai per materi</div>${Object.entries(by).map(([t, v]) => `<div class="row"><span>${esc(t)}</span><b>${v[0]}/${v[1]}</b></div>`).join("")}</div>
   <p class="mut"><small>Simulasi final tidak menampilkan pembahasan. Orang tua bisa melihat soal yang salah di dashboard.</small></p>
-  <button data-act="goHome">Kembali ke beranda</button>`;
+  <button class="lebar" data-act="goHome">Kembali ke menu</button>`;
 }
 
 // ---------- dashboard orang tua ----------
-function streak(days) { let n = 0, t = Date.now(); if (!(days[dayKey(t)] || {}).n) t -= 864e5; while ((days[dayKey(t)] || {}).n) { n++; t -= 864e5; } return n; }
+function streak(days) { let n = 0, t = Date.now(); if (!aktif(days[dayKey(t)])) t -= 864e5; while (aktif(days[dayKey(t)])) { n++; t -= 864e5; } return n; }
 function vDash() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
   const ids = Object.keys(KIDS).sort((a, b) => (KIDS[b].last || 0) - (KIDS[a].last || 0));
@@ -790,6 +1059,14 @@ function bankCard() {
   <input id="fb" type="file" accept=".json,application/json" multiple><br><button data-act="upBank">Unggah</button>
   <p class="mut" role="status">${esc(MSGB)}</p></div>`;
 }
+// Tabel penguasaan perkalian 1–10 di kartu anak (dashboard orang tua).
+function kaliBlock(q, days) {
+  let x7 = 0; for (let i = 0; i < 7; i++) x7 += ((days[dayKey(Date.now() - i * 864e5)] || {}).x || 0);
+  const c = kaliRingkas(q);
+  return `<div class="hd">Penguasaan perkalian 1–10 · ${c.g} dari 55 lancar</div>
+  <p class="mut"><small>${c.a === 55 ? "Belum pernah latihan perkalian." : "Warna menurut jawaban benar tercepat. " + x7 + " soal perkalian dijawab dalam 7 hari terakhir."}</small></p>
+  ${kaliTabel(q)}${kaliLegenda(q)}`;
+}
 function isSimLog(l) { return l && !Array.isArray(l) && l.y === "s"; }
 function simBlock(log) {
   const ss = log.filter(isSimLog); if (!ss.length) return `<div class="hd">Simulasi ujian</div><p class="mut">Belum ada simulasi. Sesi akan tercatat begitu anak menekan Mulai di bagian Simulasi ujian.</p>`;
@@ -814,12 +1091,13 @@ function kidCard(id, k) {
   const mx = Math.max(1, ...w.map(x => x.n)), wtot = w.reduce((s, x) => s + x.n, 0);
   const lbl = w.map(x => HARI[new Date(x.t).getDay()] + " " + x.n).join(", ");
   return `<div class="card"><h2>${esc(k.name)}</h2><small class="mut">Terakhir latihan: ${rel(k.last)}</small>
-  <div class="stats"><div class="stat"><b>${tn}</b><small>soal dijawab</small></div><div class="stat"><b>${acc === null ? "–" : acc + "%"}</b><small>jawaban benar</small></div><div class="stat"><b>${streak(days)}</b><small>hari berturut-turut</small></div><div class="stat"><b>${wrong}</b><small>soal perlu diulang</small></div></div>
+  <div class="stats"><div class="stat"><b>${tn}</b><small>soal dijawab</small></div><div class="stat"><b>${acc === null ? "–" : acc + "%"}</b><small>jawaban benar</small></div><div class="stat"><b>${streak(days)}</b><small>hari berturut-turut</small></div><div class="stat"><b>${wrong}</b><small>soal perlu diulang</small></div><div class="stat"><b>${totalPoin(days).toLocaleString("id-ID")}</b><small>poin · Level ${level(totalPoin(days))}</small></div><div class="stat"><b>${poinHari(days[dayKey()])}</b><small>poin hari ini</small></div></div>
   ${ps ? `<p><button class="g" data-act="rwBuka" data-id="${id}">Riwayat soal yang pernah salah (${ps})</button></p>` : ""}
   <p>${!tn ? "Belum ada data latihan." : weak.length ? "Perlu latihan: " + weak.map(x => esc(x.t) + " (" + x.p + "%)").join(", ") + "." : "Belum ada topik yang lemah."}</p>
   <div class="hd">7 hari terakhir · ${wtot} soal</div>
   <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
   ${tops.length ? `<div class="hd">Per topik · terlemah di atas</div>${tops.map(x => `<div class="row"><span>${esc(x.t)}</span><div class="bar"><i class="${x.p >= 75 ? "" : x.p >= 50 ? "w" : "b"}" style="width:${x.p}%"></i></div><small>${x.p}% · ${x.n}</small></div>`).join("")}` : ""}
+  ${kaliBlock(q, days)}
   ${simBlock(log)}
   ${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).length ? `<div class="hd">Sesi latihan terakhir</div>${log.filter(l => l && !Array.isArray(l) && !isSimLog(l)).slice(-5).reverse().map(l => `<div class="ses"><span>${new Date(l.t).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · ${esc(l.l)}</span><span>${l.k}/${l.n} · ${Math.max(1, Math.round(l.s / 60))} mnt</span></div>`).join("")}` : ""}
   <div style="margin-top:14px">${CONFIRM === id ? `<small>Hapus semua data ${esc(k.name)}? Ini tidak bisa dibatalkan.</small><br><button class="d" data-act="delKid" data-id="${id}">Ya, hapus</button><button class="g" data-act="delNo">Batal</button>` : `<button class="d" data-act="delAsk" data-id="${id}">Hapus data anak</button>`}</div></div>`;
@@ -829,7 +1107,7 @@ function kidCard(id, k) {
 // "Pernah salah" = pernah dijawab salah minimal sekali (s > 0), termasuk yang sekarang sudah benar.
 // Tanggal salah terakhir (w) baru dicatat sejak versi 20261219b; data lama tidak punya tanggal.
 let RWK = null, RWN = 20, RWF = { k: "", t: "", u: "banyak" }, RWO = new Set();
-const pernahSalah = q => Object.keys(q || {}).filter(i => q[i] && q[i].s > 0);
+const pernahSalah = q => Object.keys(q || {}).filter(i => !isKali(i) && q[i] && q[i].s > 0);
 const sdhBenar = r => r.last === 1 || (r.last === undefined && r.b > 0);
 const tglSalah = t => t ? new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "";
 const tglJam = t => t ? new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) + " " + new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".") : "";
@@ -840,8 +1118,8 @@ function teksJwb(x, a) {
   return esc(a);
 }
 const pilihan = r => (Array.isArray(r.j) ? r.j.filter(x => x && typeof x === "object" && "a" in x) : []).slice().reverse();
-A.rwBuka = d => { if (!PARENT || !KIDS[d.id]) return; RWK = d.id; RWN = 20; RWO = new Set(); scr = "riwayat"; render(true); window.scrollTo(0, 0); };
-A.rwTutup = () => { RWK = null; scr = "dash"; render(true); };
+A.rwBuka = d => { if (!PARENT || !KIDS[d.id]) return; RWK = d.id; RWN = 20; RWO = new Set(); go("riwayat"); };
+A.rwTutup = () => up();
 A.rwLagi = () => { RWN += 20; render(true); };
 document.addEventListener("change", e => {
   const t = e.target; if (!t || scr !== "riwayat") return;
@@ -889,7 +1167,7 @@ function vRiwayat() {
 function net() {
   const e = $id("net"); if (!e) return;
   let h = "";
-  if (UPD && !Z) h = `Versi baru aplikasi sudah siap. <button class="g" data-act="muatUlang">Muat ulang</button>`;
+  if (UPD && !Z && !KZ) h = `Versi baru aplikasi sudah siap. <button class="g" data-act="muatUlang">Muat ulang</button>`;
   else if (offline()) h = FID && antreAda() ? "Sedang offline. Jawaban tersimpan di HP dan dikirim otomatis saat tersambung internet." : "Sedang offline. Latihan tetap bisa dikerjakan.";
   if (e.innerHTML !== h) e.innerHTML = h;
   e.hidden = !h;
