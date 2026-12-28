@@ -556,7 +556,7 @@ function vSetup() {
 function vMuat() {
   const bad = ERR ? `<div class="note" role="alert">Penyimpanan tidak bisa dibuka (${esc(ERR)}). ${esc(MSG)}</div>` : "";
   $.innerHTML = `<h1>Latihan Matematika</h1><p class="mut" role="status">Menghubungkan…</p>${bad}
-  ${(SLOW || ERR) ? `<div class="card"><p>${offline() ? "HP sedang offline. Bila aplikasi belum pernah dibuka di HP ini dengan internet, sambungkan internet dulu sekali." : "Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini."}</p>
+  ${(SLOW || ERR) ? `<div class="card"><p>${offline() ? "HP sedang offline. Bila aplikasi belum pernah dibuka di HP ini dengan internet, sambungkan internet dulu sekali." : !B.siap() ? "Sedang menunggu server login. Bila sinyal lemah, ini bisa sampai 30 detik, jadi tunggu dulu sebelum menekan tombol." : "Terlalu lama? Periksa koneksi internet, dan tutup tab lain yang membuka situs ini."}</p>
   <p class="mut"><small>Langkah sekarang: ${esc(TAHAP || "memulai")}${B.aman ? " · mode aman" : ""}</small></p>
   ${B.aman ? `<button data-act="muatUlang">Muat ulang</button>` : `<button data-act="muatAman">Muat ulang (mode aman)</button>`}<button class="g" data-act="gantiKode">Masukkan kode lagi</button></div>` : ""}`;
 }
