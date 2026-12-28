@@ -136,6 +136,6 @@ Mulai versi 20261226a, situs ini adalah PWA: bisa dipasang di layar utama HP dan
 ## J. Dashboard orang tua (versi 20261228a)
 
 - Dashboard orang tua sekarang berupa menu dengan tampilan yang sama: **Performa anak**, **Pengaturan**, dan **Soal tambahan**. Tombol kembali di HP kembali ke menu dashboard.
-- **Performa anak**: pilih nama anak di atas (bawaan Khansa, atau anak terakhir yang dipilih di perangkat itu). Isinya rencana OSN atau tugas liburan anak itu, angka ringkas, **poin per hari minggu ini dan poin per minggu (Senin sampai Minggu) 8 minggu terakhir**, soal 7 hari terakhir, per topik, tabel perkalian, simulasi, sesi latihan, dan tombol Riwayat soal yang pernah salah.
+- **Performa anak**: pilih nama anak di atas (bawaan Khansa, atau anak terakhir yang dipilih di perangkat itu). Isinya rencana OSN atau tugas liburan anak itu, angka ringkas, **ringkasan 7 hari terakhir** (per hari: soal dikerjakan, soal benar beserta persentase, dan total poin, ditambah baris jumlah; soal perkalian ditulis terpisah sebagai +×), **poin per minggu (Senin sampai Minggu) 8 minggu terakhir**, per topik, tabel perkalian, simulasi, sesi latihan, dan tombol Riwayat soal yang pernah salah.
 - **Pengaturan**: kode keluarga, Tes koneksi, mode aman, centang Simulasi Final, hapus data anak, dan keluar akun orang tua.
 - **Soal tambahan**: daftar file soal, hapus, dan unggah file `.json`.
