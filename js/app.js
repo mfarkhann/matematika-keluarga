@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261228c";
-import PUB from "./soal-publik.js?v=20261228c";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228c";
-import { MATERI } from "./materi.js?v=20261228c";
+import * as B from "./backend.js?v=20261228d";
+import PUB from "./soal-publik.js?v=20261228d";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228d";
+import { MATERI } from "./materi.js?v=20261228d";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261228c";
+const VERSI = "20261228d";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -177,7 +177,11 @@ function tambahPoin(n) {
   const ts = Date.now(), d = hariRec(P, ts);
   d.p += n; P.last = ts; DD.add(dayKey(ts)); sched();
 }
-const poinBenar = q => POIN_L[q.l] || 10;
+// Soal yang sudah pernah dijawab benar (b > 0 sebelum jawaban ini) dapat separuh poin, dibulatkan ke atas
+// (mudah/sedang/sulit 10/15/20 menjadi 5/8/10), supaya poin mencerminkan kemajuan, bukan mengulang soal yang sudah dikuasai.
+const separuh = n => Math.ceil(n / 2);
+const pernahBenar = id => !!(P && P.q[id] && (P.q[id].b || 0) > 0);
+const poinBenar = (q, ulang) => ulang ? separuh(POIN_L[q.l] || 10) : POIN_L[q.l] || 10;
 // Bonus sekali sehari saat tugas hari ini (program liburan) selesai.
 function tugasBonus() {
   if (!P || !lbAktif()) return 0;
@@ -750,10 +754,10 @@ function vTugas() {
 }
 function vTopik() {
   const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
-  $.innerHTML = kepalaMenu("🎯 Latihan topik", "Setiap jawaban benar dapat poin: mudah 10, sedang 15, sulit 20. Benar 3 kali berturut-turut dapat bonus kombo.") +
+  $.innerHTML = kepalaMenu("🎯 Latihan topik", "Setiap jawaban benar dapat poin: mudah 10, sedang 15, sulit 20. Soal yang sudah pernah benar dapat separuh poin. Benar 3 kali berturut-turut dapat bonus kombo.") +
   `<div class="card"><h2>Pilih latihan</h2><label class="field"><b>Topik</b><select id="ft" class="lebar"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select></label>
   <label class="field"><b>Tingkat</b><select id="fl" class="lebar"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select></label><button class="lebar" data-act="lat">Mulai latihan</button></div>
-  <div class="card"><h2>🔁 Ulangi soal yang salah</h2><p class="mut">${wr ? wr + " soal menunggu. Kalau sekarang benar, poinnya tetap dapat." : "Tidak ada soal yang salah. Hebat!"}</p><button class="lebar" ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>`;
+  <div class="card"><h2>🔁 Ulangi soal yang salah</h2><p class="mut">${wr ? wr + " soal menunggu. Kalau sekarang benar, poinnya tetap dapat (separuh bila soal itu dulu pernah benar)." : "Tidak ada soal yang salah. Hebat!"}</p><button class="lebar" ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>`;
 }
 function vSimulasi() {
   $.innerHTML = kepalaMenu("⏱️ Simulasi ujian", "Seperti ujian sungguhan: ada waktu, pembahasan muncul di akhir. Poin dihitung setelah selesai, ditambah bonus 30 poin bila dikerjakan sampai habis.") +
@@ -777,7 +781,7 @@ function vPrestasi() {
   $.innerHTML = kepalaMenu("🏅 Prestasiku") + heroCard() +
   `<div class="card"><h2>📊 Poin mingguan</h2>${poinBlock(P.days, true)}</div>
   <div class="card"><h2>Lencana · ${lc.filter(x => x[2]).length} dari ${lc.length}</h2><div class="lencana">${lc.map(l => `<span class="${l[2] ? "" : "mati"}">${l[0]} ${esc(l[1])}</span>`).join("")}</div></div>
-  <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal</li></ul></div>
+  <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Soal yang sudah pernah dijawab benar: separuh poin (5, 8, 10)</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal, separuh bila pasangan itu sudah pernah benar</li></ul></div>
   <div class="card"><h2>Perkembangan per topik</h2>${rows || `<p class="mut">Belum ada data.</p>`}</div>`;
 }
 
@@ -838,16 +842,16 @@ function vKaliMain() {
   <div class="bar" style="margin:6px 0 10px"><i class="p" style="width:${Math.round(z.i / z.list.length * 100)}%;background:var(--pri)"></i></div>
   <div class="card"><p id="kj" class="jam" role="timer">${fb ? "⏱ " + detik(fb.ms) + " detik" : "⏱ 0,0 detik"}</p>
   <p class="kali-soal" aria-live="polite">${a} × ${b} = <span id="kv" class="kali-isi${fb && !fb.ok ? " salah" : ""}">${esc(fb ? fb.v : z.v) || "?"}</span></p>
-  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>` : `Belum tepat. ${a} × ${b} = ${a * b}`}</div>` : `<div class="kali-umpan" aria-hidden="true">&nbsp;</div>`}
+  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>${fb.ul ? ` <small>(sudah pernah benar, separuh poin)</small>` : ""}` : `Belum tepat. ${a} × ${b} = ${a * b}`}</div>` : `<div class="kali-umpan" aria-hidden="true">&nbsp;</div>`}
   ${fb && !fb.ok ? `<button class="lebar" data-act="kaliLanjut" style="margin-top:12px;min-height:60px">Lanjut</button>` : `<div class="pad" role="group" aria-label="Tombol angka">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-act="kaliKetik" data-k="${k}" ${fb ? "disabled" : ""}>${k}</button>`).join("")}<button data-act="kaliHapus" aria-label="Hapus" ${fb ? "disabled" : ""}>⌫</button><button data-act="kaliKetik" data-k="0" ${fb ? "disabled" : ""}>0</button><button class="jawab" data-act="kaliJawab" ${fb ? "disabled" : ""}>Jawab</button></div>`}</div>`;
 }
 A.kaliKetik = d => { if (!KZ || KZ.fb || KZ.done) return; if (KZ.v.length < 3) KZ.v += d.k; const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
 A.kaliHapus = () => { if (!KZ || KZ.fb || KZ.done) return; KZ.v = KZ.v.slice(0, -1); const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
 A.kaliJawab = () => {
   const z = KZ; if (!z || z.fb || z.done || !z.v) return;
-  const ts = Date.now(), ms = ts - z.q0, [a, b] = z.list[z.i], ok = +z.v === a * b, pt = kaliPoin(ok, ms);
+  const ts = Date.now(), ms = ts - z.q0, [a, b] = z.list[z.i], ok = +z.v === a * b, ul = ok && pernahBenar(kaliKey(a, b)), pt = ul ? separuh(kaliPoin(ok, ms)) : kaliPoin(ok, ms);
   const id = applyKali(P, a, b, ok, ms, ts); DQ.add(id); DD.add(dayKey(ts));
-  z.res.push({ a: a, b: b, v: z.v, ok: ok, ms: ms, pt: pt, at: ts }); z.pt += pt; z.fb = { ok: ok, ms: ms, pt: pt, v: z.v };
+  z.res.push({ a: a, b: b, v: z.v, ok: ok, ms: ms, pt: pt, at: ts }); z.pt += pt; z.fb = { ok: ok, ms: ms, pt: pt, v: z.v, ul: ul };
   if (pt) tambahPoin(pt); else sched();
   render(true);
   if (ok) kNext = setTimeout(A.kaliLanjut, 800);
@@ -903,7 +907,7 @@ A.finMulai = d => {
 // ---------- latihan ----------
 function start(list, sm, t, label, final) {
   if (!list.length) { warn("Belum ada soal untuk pilihan ini."); return; }
-  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final, pt: 0, pts: [], kombo: 0, ks: [], L0: level(totalPoin(P.days)) }; clearInterval(tm);
+  Z = { list: list, i: 0, sm: sm, ans: [], done: false, t: t || 0, label: label, t0: Date.now(), fin: !!final, pt: 0, pts: [], ul: [], kombo: 0, ks: [], L0: level(totalPoin(P.days)) }; clearInterval(tm);
   if (sm) { Z.rec = new Set(); Z.le = { t: Z.t0, l: label, n: list.length, k: 0, s: 0, y: "s", st: "m", a: 0, e: 0 }; if (Z.fin) Z.le.f = 1; P.log.push(Z.le); P.log = P.log.slice(-60); LOGD = true; sched(); }
   if (sm) tm = setInterval(() => { Z.t--; upd(); if (Z.t <= 0) fin(); }, 1000);
   show();
@@ -922,17 +926,17 @@ function show() {
   ${q.g ? `<div class="fig">${q.g}</div>` : ""}${(q.o || []).map((o, k) => { let c = "opt"; if (fb) { if (k === q.a) c += " ok"; else if (k === a) c += " bad"; } else if (a === k) c += " sel"; return `<button class="${c}" ${fb ? "disabled" : ""} data-act="opt" data-k="${k}"><span class="hr">${"ABCDEFGH"[k]}</span><span>${o}</span></button>`; }).join("")}
   ${q.o ? "" : `<input id="in" type="text" inputmode="decimal" autocomplete="off" aria-label="Jawaban" value="${esc(a === undefined ? "" : a)}" ${fb ? "disabled" : ""} placeholder="Ketik jawaban" style="width:55%" data-enter="isi"> <button data-act="isi" ${fb ? "disabled" : ""}>Jawab</button>
   <div class="kp" role="group" aria-label="Tombol tambahan">${KP.map(([c, t, l]) => `<button type="button" class="g" data-act="sisip" data-c="${c}" aria-label="${l}" ${fb ? "disabled" : ""}>${t}</button>`).join("")}</div>
-  ${fb ? "" : `<small class="mut">Pecahan: ketik 3/4. Pecahan campuran: 1 1/2 (pakai spasi).</small>`}`}${fb ? `<div class="exp ${cek(q, a) ? "ok" : "no"}" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."} <span class="poin">+${Z.pts[Z.i] || 0} poin</span>${Z.ks[Z.i] >= 3 ? ` <span class="kombo">kombo ${Z.ks[Z.i]}!</span>` : ""}</b>${cek(q, a) ? "" : `<br><small>Poin karena sudah mencoba. Baca pembahasannya ya.</small>`}<br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
+  ${fb ? "" : `<small class="mut">Pecahan: ketik 3/4. Pecahan campuran: 1 1/2 (pakai spasi).</small>`}`}${fb ? `<div class="exp ${cek(q, a) ? "ok" : "no"}" role="status"><b>${cek(q, a) ? "Benar! 🎉" : "Belum tepat."} <span class="poin">+${Z.pts[Z.i] || 0} poin</span>${Z.ul[Z.i] ? ` <small class="mut">(sudah pernah benar, separuh poin)</small>` : ""}${Z.ks[Z.i] >= 3 ? ` <span class="kombo">kombo ${Z.ks[Z.i]}!</span>` : ""}</b>${cek(q, a) ? "" : `<br><small>Poin karena sudah mencoba. Baca pembahasannya ya.</small>`}<br>${q.p}${q.o ? "" : `<br>Jawaban: ${esc(q.a)}`}</div>` : ""}</div>
   <button class="lebar" ${a === undefined ? "disabled" : ""} data-act="nxt">${Z.i + 1 === Z.list.length ? "Selesai" : "Lanjut"}</button>`;
   upd();
   const inp = $id("in"); if (inp && !inp.disabled && a === undefined) inp.focus();
 }
-A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) { answer(q, cek(q, k), k); poinLatihan(q, cek(q, k)); } show(); };
+A.opt = d => { const k = +d.k, q = Z.list[Z.i]; if (!Z.sm && Z.ans[Z.i] !== undefined) return; Z.ans[Z.i] = k; if (!Z.sm) { const ul = pernahBenar(q.id); answer(q, cek(q, k), k); poinLatihan(q, cek(q, k), ul); } show(); };
 // Poin latihan (bukan simulasi): langsung dihitung tiap jawaban. Benar 3 kali beruntun atau lebih: bonus kombo.
-function poinLatihan(q, ok) {
+function poinLatihan(q, ok, ulang) {
   Z.kombo = ok ? Z.kombo + 1 : 0;
-  const n = ok ? poinBenar(q) + (Z.kombo >= 3 ? POIN_KOMBO : 0) : POIN_SALAH;
-  Z.pts[Z.i] = n; Z.ks[Z.i] = Z.kombo; Z.pt += n; tambahPoin(n);
+  const n = ok ? poinBenar(q, ulang) + (Z.kombo >= 3 ? POIN_KOMBO : 0) : POIN_SALAH;
+  Z.pts[Z.i] = n; Z.ul[Z.i] = ok && ulang; Z.ks[Z.i] = Z.kombo; Z.pt += n; tambahPoin(n);
 }
 // Papan kecil di bawah kotak isian: keyboard angka di HP tidak punya "/" (dan kadang tidak punya "-" atau spasi).
 const KP = [["/", "/", "garis miring"], ["-", "−", "tanda minus"], [",", ",", "koma"], [" ", "spasi", "spasi"]];
@@ -944,13 +948,13 @@ A.sisip = d => {
 // Tekan tombol papan kecil tanpa memindahkan fokus dari kotak jawaban, supaya keyboard HP tetap terbuka.
 document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".kp button")) e.preventDefault(); });
 document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest(".kp button")) e.preventDefault(); });
-A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) { answer(q, cek(q, v), v); poinLatihan(q, cek(q, v)); } show(); };
+A.isi = () => { const q = Z.list[Z.i], v = $id("in").value.trim(); if (!v || (!Z.sm && Z.ans[Z.i] !== undefined)) return; Z.ans[Z.i] = v; if (!Z.sm) { const ul = pernahBenar(q.id); answer(q, cek(q, v), v); poinLatihan(q, cek(q, v), ul); } show(); };
 A.nxt = () => { if (Z.sm) simSave(Z.i); if (Z.i + 1 === Z.list.length) fin(); else { Z.i++; show(); } };
 // Simulasi: jawaban satu soal disimpan saat anak menekan Lanjut; catatan sesi diperbarui di tiap langkah.
 function simSave(i) {
   if (!Z.sm || Z.rec.has(i)) return;
-  const q = Z.list[i], ok = Z.ans[i] === undefined ? false : cek(q, Z.ans[i]); answer(q, ok, Z.ans[i]); Z.rec.add(i);
-  const n = ok ? poinBenar(q) : Z.ans[i] === undefined ? 0 : POIN_SALAH; Z.pt += n; tambahPoin(n);
+  const q = Z.list[i], ok = Z.ans[i] === undefined ? false : cek(q, Z.ans[i]), ul = pernahBenar(q.id); answer(q, ok, Z.ans[i]); Z.rec.add(i);
+  const n = ok ? poinBenar(q, ul) : Z.ans[i] === undefined ? 0 : POIN_SALAH; Z.pt += n; tambahPoin(n);
   simLog();
 }
 function simLog(st) {
