@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261228f";
-import PUB from "./soal-publik.js?v=20261228f";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228f";
-import { MATERI } from "./materi.js?v=20261228f";
+import * as B from "./backend.js?v=20261229a";
+import PUB from "./soal-publik.js?v=20261229a";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261229a";
+import { MATERI } from "./materi.js?v=20261229a";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261228f";
+const VERSI = "20261229a";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -759,12 +759,17 @@ const kepalaMenu = (judulT, sub) => `<div class="kembali"><button class="g" data
 function vTugas() {
   $.innerHTML = kepalaMenu(lbAktif() ? "📅 Tugas harian" : "📅 Latihan minggu ini") + (lbAktif() ? lbCard() : rnCard());
 }
+// Soal yang masih salah (jawaban terakhir salah), bisa dipilih per topik. Pilihan topik diingat selama aplikasi terbuka.
+let UT = "";
+const soalSalah = t => Q.filter(q => P.q[q.id] && P.q[q.id].last === 0 && (!t || q.t === t));
 function vTopik() {
-  const wr = Q.filter(q => P.q[q.id] && P.q[q.id].last === 0).length;
+  const sal = soalSalah(""), nT = {}; sal.forEach(q => { nT[q.t] = (nT[q.t] || 0) + 1; });
+  const tps = T.filter(t => nT[t]); if (UT && !nT[UT]) UT = "";
+  const wr = UT ? nT[UT] : sal.length;
   $.innerHTML = kepalaMenu("🎯 Latihan topik", "Setiap jawaban benar dapat poin: mudah 10, sedang 15, sulit 20. Soal yang sudah pernah benar dapat separuh poin. Benar 3 kali berturut-turut dapat bonus kombo.") +
   `<div class="card"><h2>Pilih latihan</h2><label class="field"><b>Topik</b><select id="ft" class="lebar"><option value="">Semua topik</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select></label>
   <label class="field"><b>Tingkat</b><select id="fl" class="lebar"><option value="0">Semua tingkat</option>${[1, 2, 3].map(i => `<option value="${i}">${L[i]}</option>`).join("")}</select></label><button class="lebar" data-act="lat">Mulai latihan</button></div>
-  <div class="card"><h2>🔁 Ulangi soal yang salah</h2><p class="mut">${wr ? wr + " soal menunggu. Kalau sekarang benar, poinnya tetap dapat (separuh bila soal itu dulu pernah benar)." : "Tidak ada soal yang salah. Hebat!"}</p><button class="lebar" ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>`;
+  <div class="card"><h2>🔁 Ulangi soal yang salah</h2>${tps.length > 1 ? `<label class="field"><b>Topik</b><select id="fu" class="lebar"><option value="">Semua topik (${sal.length})</option>${tps.map(t => `<option value="${esc(t)}" ${t === UT ? "selected" : ""}>${esc(t)} (${nT[t]})</option>`).join("")}</select></label>` : ""}<p class="mut" id="fuw">${wr ? wr + " soal menunggu. Kalau sekarang benar, poinnya tetap dapat (separuh bila soal itu dulu pernah benar)." : "Tidak ada soal yang salah. Hebat!"}</p><button class="lebar" ${wr ? "" : "disabled"} data-act="ulang">Ulangi</button></div>`;
 }
 function vSimulasi() {
   $.innerHTML = kepalaMenu("⏱️ Simulasi ujian", "Seperti ujian sungguhan: ada waktu, pembahasan muncul di akhir. Poin dihitung setelah selesai, ditambah bonus 30 poin bila dikerjakan sampai habis.") +
@@ -921,7 +926,9 @@ function start(list, sm, t, label, final) {
 }
 A.lat = () => { const t = $id("ft").value, l = +$id("fl").value; start(shuf(Q.filter(q => tersedia(q) && (!t || q.t === t) && (!l || q.l === l))), false, 0, "Latihan" + (t ? " · " + t : "")); };
 A.sim = d => { const s = SIMS[+d.i], l = simList(s, SIMB); if (SIMB && !l.length) { warn("Semua soal simulasi ini sudah dijawab benar."); return; } start(shuf(l).slice(0, s.n), true, s.m * 60, s.nama + (SIMB ? " (belum benar)" : "")); };
-A.ulang = () => start(shuf(Q.filter(q => P.q[q.id] && P.q[q.id].last === 0)), false, 0, "Ulangi soal salah");
+A.ulang = () => { const e = $id("fu"); if (e) UT = e.value; start(shuf(soalSalah(UT)), false, 0, "Ulangi soal salah" + (UT ? " · " + UT : "")); };
+// Ganti topik: perbarui jumlahnya saja, supaya pilihan di kartu Pilih latihan tidak ikut berubah.
+document.addEventListener("change", e => { if (e.target && e.target.id === "fu" && scr === "topik") { UT = e.target.value; const w = $id("fuw"), n = soalSalah(UT).length; if (w) w.textContent = n + " soal menunggu" + (UT ? " di topik " + UT : "") + ". Kalau sekarang benar, poinnya tetap dapat (separuh bila soal itu dulu pernah benar)."; } });
 // Keluar dari latihan: kembali ke layar menu asal latihan (scr tidak berubah selama latihan).
 A.goHome = () => { clearInterval(tm); if (Z && Z.sm && !Z.done && Z.ans.some(x => x !== undefined)) finEarly(); Z = null; flush(); render(true); window.scrollTo(0, 0); };
 function upd() { const e = $id("tm"); if (e && Z) { const m = Math.floor(Z.t / 60), s = Z.t % 60; e.textContent = "⏱ " + m + ":" + String(s).padStart(2, "0"); } }
