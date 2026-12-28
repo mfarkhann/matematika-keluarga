@@ -12,7 +12,7 @@ import { firebaseConfig } from "./firebase-config.js";
 
 export const configured = () => !!firebaseConfig.apiKey && !/^ISI/.test(firebaseConfig.apiKey);
 
-let auth = null, db = null, authReady = Promise.resolve();
+let auth = null, db = null, authReady = Promise.resolve(), authSiap = !0;
 
 // Mode aman: tanpa cache di perangkat (IndexedDB) dan selalu long polling.
 // Dipakai otomatis bila pemuatan biasa macet di "Menghubungkan…". Berlaku 3 hari, lalu dicoba mode biasa lagi.
@@ -40,12 +40,17 @@ if (configured()) {
     // Beberapa jaringan, filter, atau HP berpengawasan memblokir koneksi streaming. Mode ini otomatis beralih ke long polling.
     experimentalAutoDetectLongPolling: true
   });
+  // Saat dibuka, Firebase Auth memeriksa akun yang tersimpan ke server login (bisa sampai 30 detik bila jaringan
+  // lambat). Selama itu currentUser masih null, padahal akunnya ada: jangan dianggap "belum masuk".
+  authSiap = false;
   authReady = new Promise(resolve => {
-    const off = onAuthStateChanged(auth, () => { off(); resolve(); });
+    const off = onAuthStateChanged(auth, () => { off(); authSiap = true; resolve(); });
   });
 }
 
 export const ready = () => authReady;
+// true setelah Firebase Auth selesai membaca akun yang tersimpan di perangkat ini.
+export const siap = () => authSiap;
 export const user = () => (auth ? auth.currentUser : null);
 
 // Kode keluarga tidak pernah dikirim ke server. Yang dipakai sebagai alamat data adalah hash-nya.

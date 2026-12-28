@@ -139,3 +139,7 @@ Mulai versi 20261226a, situs ini adalah PWA: bisa dipasang di layar utama HP dan
 - **Performa anak**: pilih nama anak di atas (bawaan Khansa, atau anak terakhir yang dipilih di perangkat itu). Isinya rencana OSN atau tugas liburan anak itu, angka ringkas, **ringkasan 7 hari terakhir** (per hari: soal dikerjakan, soal benar beserta persentase, dan total poin, ditambah baris jumlah; soal perkalian ditulis terpisah sebagai +×), **poin per minggu (Senin sampai Minggu) 8 minggu terakhir**, per topik, tabel perkalian, simulasi, sesi latihan, dan tombol Riwayat soal yang pernah salah.
 - **Pengaturan**: kode keluarga, Tes koneksi, mode aman, centang Simulasi Final, hapus data anak, dan keluar akun orang tua.
 - **Soal tambahan**: daftar file soal, hapus, dan unggah file `.json`.
+
+### K. Macet di "Menghubungkan…" (versi 20261228f)
+
+Saat dibuka, Firebase Auth memeriksa akun yang tersimpan ke server login Google. Bila jaringan lambat, pemeriksaan ini bisa sampai 30 detik, dan selama itu akun belum terbaca. Dulu aplikasi menyerah setelah 8 + 15 detik, lalu memuat ulang ke mode aman setelah 20 detik, sehingga pemeriksaan tidak pernah selesai dan muncul "Penyimpanan tidak bisa dibuka (unavailable)". Sekarang aplikasi menunggu sampai 40 detik, tidak masuk sebagai tamu sebelum akun terbaca (supaya akun orang tua di HP itu tidak tergantikan), dan tidak pindah ke mode aman selama masih menunggu server login.
