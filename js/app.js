@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261228d";
-import PUB from "./soal-publik.js?v=20261228d";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228d";
-import { MATERI } from "./materi.js?v=20261228d";
+import * as B from "./backend.js?v=20261228e";
+import PUB from "./soal-publik.js?v=20261228e";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228e";
+import { MATERI } from "./materi.js?v=20261228e";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261228d";
+const VERSI = "20261228e";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -1060,11 +1060,24 @@ function poinBlock(days, anak) {
   const mx = Math.max(1, ...ws.map(x => x.p));
   const ini = hariMinggu(0).map(d => ({ d: d, p: poinHari(days[dayKey(d)]) })), mx2 = Math.max(1, ...ini.map(x => x.p));
   const rentang = a => { const b = new Date(a); b.setDate(a.getDate() + 6); return tglPendek(a) + " – " + tglPendek(b); };
-  return `<div class="hd">Poin minggu ini · Senin sampai Minggu</div>
-  <div class="wk" role="img" aria-label="Poin per hari minggu ini: ${esc(ini.map(x => HARI[x.d.getDay()] + " " + x.p).join(", "))}">${ini.map(x => `<div class="wd"><span class="wv">${x.p || ""}</span><i style="height:${x.p ? Math.max(6, Math.round(x.p / mx2 * 48)) : 2}px;${x.p ? "" : "opacity:.25"};background:var(--pri)"></i><small>${HARI[x.d.getDay()]}</small></div>`).join("")}</div>
+  return `${anak ? `<div class="hd">Poin minggu ini · Senin sampai Minggu</div>
+  <div class="wk" role="img" aria-label="Poin per hari minggu ini: ${esc(ini.map(x => HARI[x.d.getDay()] + " " + x.p).join(", "))}">${ini.map(x => `<div class="wd"><span class="wv">${x.p || ""}</span><i style="height:${x.p ? Math.max(6, Math.round(x.p / mx2 * 48)) : 2}px;${x.p ? "" : "opacity:.25"};background:var(--pri)"></i><small>${HARI[x.d.getDay()]}</small></div>`).join("")}</div>` : ""}
   <div class="hd">Poin per minggu · ${N} minggu terakhir</div>
   ${ws.map(x => `<div class="row"><span>${x.w === 0 ? "Minggu ini" : x.w === 1 ? "Minggu lalu" : esc(rentang(x.a))}</span><div class="bar"><i style="width:${Math.round(x.p / mx * 100)}%;background:var(--pri)"></i></div><small>${x.p.toLocaleString("id-ID")}</small></div>`).join("")}
   ${anak ? "" : `<p class="mut"><small>Hari sebelum ada poin dihitung 10 poin per jawaban benar.</small></p>`}`;
+}
+// Dashboard orang tua: ringkasan 7 hari terakhir (hari ini paling atas): soal dikerjakan, benar, dan poin per hari.
+// Soal = soal latihan, tugas, dan simulasi (days.n); soal perkalian (days.x) disebut terpisah karena benarnya tidak dicatat per hari.
+function ringkasan7(days) {
+  const w = []; for (let i = 0; i < 7; i++) { const t = new Date(dayKey() + "T00:00:00"); t.setDate(t.getDate() - i); const d = days[dayKey(t)] || {}; w.push({ t: t, i: i, n: d.n || 0, k: d.k || 0, x: d.x || 0, p: poinHari(d) }); }
+  const tot = w.reduce((a, x) => ({ n: a.n + x.n, k: a.k + x.k, x: a.x + x.x, p: a.p + x.p }), { n: 0, k: 0, x: 0, p: 0 });
+  const f = n => n.toLocaleString("id-ID"), pct = (k, n) => n ? ` <small class="mut">${Math.round(k / n * 100)}%</small>` : "";
+  const hari = x => x.i === 0 ? "Hari ini" : x.i === 1 ? "Kemarin" : HARI[x.t.getDay()] + ", " + tglPendek(x.t);
+  return `<div class="hd">Ringkasan 7 hari terakhir</div>
+  <table class="r7"><thead><tr><th scope="col">Hari</th><th scope="col">Soal</th><th scope="col">Benar</th><th scope="col">Poin</th></tr></thead><tbody>
+  ${w.map(x => `<tr class="${x.n || x.x || x.p ? "" : "kosong"}"><th scope="row">${esc(hari(x))}</th><td>${f(x.n)}${x.x ? ` <small class="mut">+${x.x} ×</small>` : ""}</td><td>${f(x.k)}${pct(x.k, x.n)}</td><td>${f(x.p)}</td></tr>`).join("")}
+  </tbody><tfoot><tr><th scope="row">Jumlah</th><td>${f(tot.n)}${tot.x ? ` <small class="mut">+${tot.x} ×</small>` : ""}</td><td>${f(tot.k)}${pct(tot.k, tot.n)}</td><td>${f(tot.p)}</td></tr></tfoot></table>
+  ${tot.x ? `<p class="mut"><small>+× = soal perkalian 1–10 di hari itu (benar dan kecepatannya ada di tabel perkalian). Poin sudah termasuk perkalian dan bonus.</small></p>` : `<p class="mut"><small>Poin sudah termasuk bonus.</small></p>`}`;
 }
 function vDashPerf() {
   if (!PARENT) { scr = CUR ? "home" : "pilih"; return render(true); }
@@ -1155,16 +1168,12 @@ function kidCard(id, k) {
   const wrong = Object.keys(q).filter(i => QB[i] && q[i].last === 0).length;
   const ps = pernahSalah(q).filter(i => QB[i]).length;
   const weak = tops.filter(x => x.n >= 3 && x.p < 60).slice(0, 2);
-  const w = []; for (let i = 6; i >= 0; i--) { const t = Date.now() - i * 864e5, d = days[dayKey(t)]; w.push({ t: t, n: d ? d.n : 0 }); }
-  const mx = Math.max(1, ...w.map(x => x.n)), wtot = w.reduce((s, x) => s + x.n, 0);
-  const lbl = w.map(x => HARI[new Date(x.t).getDay()] + " " + x.n).join(", ");
   return `<div class="card"><h2>${esc(k.name)} · Level ${level(totalPoin(days))}</h2><small class="mut">Terakhir latihan: ${rel(k.last)}</small>
   <div class="stats"><div class="stat"><b>${tn}</b><small>soal dijawab</small></div><div class="stat"><b>${acc === null ? "–" : acc + "%"}</b><small>jawaban benar</small></div><div class="stat"><b>${streak(days)}</b><small>hari berturut-turut</small></div><div class="stat"><b>${wrong}</b><small>soal perlu diulang</small></div><div class="stat"><b>${totalPoin(days).toLocaleString("id-ID")}</b><small>poin · Level ${level(totalPoin(days))}</small></div><div class="stat"><b>${poinHari(days[dayKey()])}</b><small>poin hari ini</small></div></div>
   ${ps ? `<p><button class="g" data-act="rwBuka" data-id="${id}">Riwayat soal yang pernah salah (${ps})</button></p>` : ""}
   <p>${!tn ? "Belum ada data latihan." : weak.length ? "Perlu latihan: " + weak.map(x => esc(x.t) + " (" + x.p + "%)").join(", ") + "." : "Belum ada topik yang lemah."}</p>
+  ${ringkasan7(days)}
   ${poinBlock(days)}
-  <div class="hd">Soal dijawab 7 hari terakhir · ${wtot} soal</div>
-  <div class="wk" role="img" aria-label="Soal dijawab 7 hari terakhir: ${esc(lbl)}">${w.map(x => `<div class="wd"><span class="wv">${x.n || ""}</span><i style="height:${x.n ? Math.max(6, Math.round(x.n / mx * 48)) : 2}px;${x.n ? "" : "opacity:.25"}"></i><small>${HARI[new Date(x.t).getDay()]}</small></div>`).join("")}</div>
   ${tops.length ? `<div class="hd">Per topik · terlemah di atas</div>${tops.map(x => `<div class="row"><span>${esc(x.t)}</span><div class="bar"><i class="${x.p >= 75 ? "" : x.p >= 50 ? "w" : "b"}" style="width:${x.p}%"></i></div><small>${x.p}% · ${x.n}</small></div>`).join("")}` : ""}
   ${kaliBlock(q, days)}
   ${simBlock(log)}
