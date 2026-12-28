@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261228e";
-import PUB from "./soal-publik.js?v=20261228e";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228e";
-import { MATERI } from "./materi.js?v=20261228e";
+import * as B from "./backend.js?v=20261228f";
+import PUB from "./soal-publik.js?v=20261228f";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261228f";
+import { MATERI } from "./materi.js?v=20261228f";
 
 // ---------- konfigurasi ----------
 // Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261228e";
+const VERSI = "20261228f";
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -77,7 +77,7 @@ const dayKey = t => { const d = new Date(t == null ? Date.now() : t); return d.g
 const blank = name => ({ name: name, created: Date.now(), last: 0, q: {}, days: {}, log: [] });
 const norm = p => { p.q = p.q || {}; p.days = p.days || {}; p.log = (p.log || []).filter(l => l && !Array.isArray(l)); return p; };
 // Batas waktu: bila server atau cache tidak menjawab, jangan menunggu selamanya.
-const batas = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: "unavailable", message: "tidak ada jawaban" }), ms))]);
+const batas = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: "timeout", message: "tidak ada jawaban" }), ms))]);
 const okId = id => /^[A-Za-z0-9_-]{1,60}$/.test(id);
 const normKode = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 const rel = ts => { if (!ts) return "belum pernah"; const d = Math.round((new Date(dayKey() + "T00:00:00") - new Date(dayKey(ts) + "T00:00:00")) / 864e5); return d <= 0 ? "hari ini" : d === 1 ? "kemarin" : d + " hari lalu"; };
@@ -95,7 +95,9 @@ function errText(e) {
     "auth/admin-restricted-operation": "Metode masuk belum diaktifkan di Firebase (lihat README, langkah A2).",
     "auth/network-request-failed": "Tidak ada koneksi internet.",
     "permission-denied": "Ditolak oleh aturan keamanan. Pastikan aturan Firestore sudah dipasang (README, langkah A4).",
-    "unavailable": "Tidak ada koneksi internet."
+    "unavailable": "Server tidak terjangkau. Periksa koneksi internet.",
+    "timeout": "Server belum menjawab. Biasanya karena sinyal lemah atau jaringan yang lambat.",
+    "auth-lambat": "Server login belum menjawab. Biasanya karena sinyal lemah, atau jaringan (Wi-Fi kantor/sekolah, DNS pemblokir iklan) menghambat layanan Google. Coba ganti Wi-Fi atau data seluler, lalu Muat ulang."
   };
   return M[c] || ("Terjadi kesalahan" + (c ? " (" + c + ")" : "") + ".");
 }
@@ -337,7 +339,8 @@ async function boot() {
   render(true);
   lambat();
   tahap("menyiapkan akun");
-  try { await batas(B.ready(), 8000); } catch (e) { /* lanjut */ }
+  // Firebase Auth bisa butuh sampai 30 detik saat jaringan lambat (memeriksa akun ke server login). Tunggu sampai selesai.
+  try { await batas(B.ready(), 40000); } catch (e) { /* lanjut, enter() menangani */ }
   KODE = ls.get("mat.kode") || "";
   if (!KODE) { clearTimeout(slowT); clearTimeout(amanT); scr = "kode"; render(true); return; }
   await enter(KODE, true);
@@ -346,14 +349,17 @@ async function enter(kode, silent) {
   try {
     const fid = await B.famId(kode);
     tahap("masuk");
-    if (!B.user()) await batas(B.signAnon(), 15000);
+    if (!B.siap()) { tahap("menunggu server login"); await batas(B.ready(), 40000).catch(() => {}); tahap("masuk"); }
+    // Akun belum terbaca: jangan masuk sebagai tamu, karena itu bisa mengeluarkan akun orang tua yang tersimpan di HP ini.
+    if (!B.siap()) throw { code: "auth-lambat" };
+    if (!B.user()) await batas(B.signAnon(), 20000);
     // Kode yang sudah tersimpan di perangkat ini cukup dicek dari salinan di perangkat (keluarga tidak bisa dihapus),
     // jadi data anak langsung dimuat tanpa menunggu server.
     let info = silent ? await batas(B.famInfoCache(fid), 3000).catch(() => null) : null, cek = false;
     if (!info) {
       tahap("memeriksa kode keluarga");
       try { info = await batas(B.famInfo(fid), 8000); }
-      catch (e) { if (silent && e && e.code === "unavailable") { info = { exists: true, ownerUid: null }; cek = true; } else throw e; }
+      catch (e) { if (silent && e && (e.code === "unavailable" || e.code === "timeout")) { info = { exists: true, ownerUid: null }; cek = true; } else throw e; }
     }
     if (!info.exists) { ls.del("mat.kode"); KODE = ""; MSG = "Kode keluarga tidak ditemukan. Periksa penulisannya."; clearTimeout(slowT); clearTimeout(amanT); scr = "kode"; render(true); return; }
     unsub();
@@ -373,7 +379,8 @@ function lambat() {
   clearTimeout(slowT); clearTimeout(amanT);
   slowT = setTimeout(() => { SLOW = true; if (scr === "muat") render(true); }, 10000);
   // Tanpa internet, mode aman tidak membantu (justru tidak bisa membuka data dari HP), jadi tidak dipakai.
-  amanT = setTimeout(() => { if (scr === "muat" && !READY && !B.aman && !offline() && !ss.get("mat.cobaAman")) { ss.set("mat.cobaAman", "1"); B.setAman(true); location.reload(); } }, 20000);
+  // Mode aman hanya membantu bila macet di Firestore. Saat masih menunggu server login, memuat ulang justru mengulang dari awal.
+  amanT = setTimeout(() => { if (scr === "muat" && !READY && B.siap() && !B.aman && !offline() && !ss.get("mat.cobaAman")) { ss.set("mat.cobaAman", "1"); B.setAman(true); location.reload(); } }, 20000);
 }
 function unsub() { UN.forEach(f => { try { f(); } catch (e) { /* abaikan */ } }); UN = []; clearTimeout(slowT); clearTimeout(amanT); }
 function subscribe() {
