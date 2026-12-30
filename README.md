@@ -12,7 +12,7 @@ Gratis, dan bisa dipasang di HP seperti aplikasi biasa.
 - **Latihan topik.** Pilih topik dan tingkat, atau ulangi soal yang salah per topik. Setiap soal ada pembahasannya.
 - **Simulasi.** Ujian dengan waktu untuk OSN-K, OSN-P, IMC, IOB, dan JSO.
 - **Simulasi Final.** Soal baru tanpa pembahasan. Orang tua yang memilih kompetisinya.
-- **Perkalian 1–10.** Tantangan cepat dengan tabel 55 pasangan yang dihijaukan lagi tiap minggu.
+- **Perkalian 1–10.** Tantangan cepat dengan tabel 55 pasangan yang dikosongkan tiap Senin.
 - **Materi singkat.** Ide penting, contoh, dan coba sendiri untuk tiap topik.
 - **Poin, level, dan lencana.** Poin mingguan dibandingkan dengan minggu sebelumnya.
 - **Dashboard orang tua.** Ringkasan 7 hari, perkembangan per topik, hasil simulasi, dan riwayat soal yang pernah salah.
@@ -51,7 +51,7 @@ Arti nomor versi, misalnya 2.3.1:
 
 ### 2.5.0 (30 Desember 2026): tabel perkalian mingguan
 
-- **Baru:** mulai Senin, 4 Januari 2027, tabel perkalian kosong lagi tiap Senin supaya bisa dihijaukan lagi. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.
+- **Baru:** mulai Senin, 4 Januari 2027, tabel perkalian dikosongkan tiap Senin, supaya ada tantangan baru tiap minggu. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.
 - **Baru:** pasangan yang belum hijau muncul lebih dulu.
 - **Baru:** rekor perkalian tersimpan per minggu. Dashboard orang tua membandingkan kotak hijau dan kecepatan tiap minggu, dan tabel minggu mana pun bisa dilihat lagi.
 

@@ -5,7 +5,7 @@ export const RIWAYAT = [
   "v": "2.5.0",
   "tgl": "30 Desember 2026",
   "j": "tabel perkalian mingguan",
-  "html": "<ul><li><b>Baru:</b> mulai Senin, 4 Januari 2027, tabel perkalian kosong lagi tiap Senin supaya bisa dihijaukan lagi. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.</li><li><b>Baru:</b> pasangan yang belum hijau muncul lebih dulu.</li><li><b>Baru:</b> rekor perkalian tersimpan per minggu. Dashboard orang tua membandingkan kotak hijau dan kecepatan tiap minggu, dan tabel minggu mana pun bisa dilihat lagi.</li></ul>"
+  "html": "<ul><li><b>Baru:</b> mulai Senin, 4 Januari 2027, tabel perkalian dikosongkan tiap Senin, supaya ada tantangan baru tiap minggu. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.</li><li><b>Baru:</b> pasangan yang belum hijau muncul lebih dulu.</li><li><b>Baru:</b> rekor perkalian tersimpan per minggu. Dashboard orang tua membandingkan kotak hijau dan kecepatan tiap minggu, dan tabel minggu mana pun bisa dilihat lagi.</li></ul>"
  },
  {
   "v": "2.4.0",
@@ -85,7 +85,7 @@ export const README = {
  "bagian": [
   {
    "j": "Fitur",
-   "html": "<ul><li><b>Tugas hari ini dan Latihan minggu ini.</b> Latihan harian selama libur sekolah, lalu rencana belajar 36 minggu menuju OSN 2027.</li><li><b>Latihan topik.</b> Pilih topik dan tingkat, atau ulangi soal yang salah per topik. Setiap soal ada pembahasannya.</li><li><b>Simulasi.</b> Ujian dengan waktu untuk OSN-K, OSN-P, IMC, IOB, dan JSO.</li><li><b>Simulasi Final.</b> Soal baru tanpa pembahasan. Orang tua yang memilih kompetisinya.</li><li><b>Perkalian 1–10.</b> Tantangan cepat dengan tabel 55 pasangan yang dihijaukan lagi tiap minggu.</li><li><b>Materi singkat.</b> Ide penting, contoh, dan coba sendiri untuk tiap topik.</li><li><b>Poin, level, dan lencana.</b> Poin mingguan dibandingkan dengan minggu sebelumnya.</li><li><b>Dashboard orang tua.</b> Ringkasan 7 hari, perkembangan per topik, hasil simulasi, dan riwayat soal yang pernah salah.</li><li><b>Tanpa internet.</b> Setelah dibuka sekali saat online, latihan tetap bisa dikerjakan. Jawaban dikirim saat tersambung lagi.</li></ul>"
+   "html": "<ul><li><b>Tugas hari ini dan Latihan minggu ini.</b> Latihan harian selama libur sekolah, lalu rencana belajar 36 minggu menuju OSN 2027.</li><li><b>Latihan topik.</b> Pilih topik dan tingkat, atau ulangi soal yang salah per topik. Setiap soal ada pembahasannya.</li><li><b>Simulasi.</b> Ujian dengan waktu untuk OSN-K, OSN-P, IMC, IOB, dan JSO.</li><li><b>Simulasi Final.</b> Soal baru tanpa pembahasan. Orang tua yang memilih kompetisinya.</li><li><b>Perkalian 1–10.</b> Tantangan cepat dengan tabel 55 pasangan yang dikosongkan tiap Senin.</li><li><b>Materi singkat.</b> Ide penting, contoh, dan coba sendiri untuk tiap topik.</li><li><b>Poin, level, dan lencana.</b> Poin mingguan dibandingkan dengan minggu sebelumnya.</li><li><b>Dashboard orang tua.</b> Ringkasan 7 hari, perkembangan per topik, hasil simulasi, dan riwayat soal yang pernah salah.</li><li><b>Tanpa internet.</b> Setelah dibuka sekali saat online, latihan tetap bisa dikerjakan. Jawaban dikirim saat tersambung lagi.</li></ul>"
   },
   {
    "j": "Cara mulai",
