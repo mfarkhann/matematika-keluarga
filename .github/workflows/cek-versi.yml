@@ -1,0 +1,25 @@
+name: Cek versi
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Nomor versi sama di semua file
+        run: node alat/rilis.mjs --cek
+      - name: Aplikasi yang berubah punya versi baru
+        if: github.event_name == 'pull_request'
+        run: node alat/rilis.mjs --cek "origin/${{ github.base_ref }}"
