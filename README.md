@@ -53,7 +53,7 @@ Arti nomor versi, misalnya 2.3.1:
 
 - **Baru:** mulai Senin, 4 Januari 2027, tabel perkalian kosong lagi tiap Senin supaya bisa dihijaukan lagi. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.
 - **Baru:** pasangan yang belum hijau muncul lebih dulu.
-- **Baru:** dashboard orang tua menampilkan tabel minggu ini dan rekor sepanjang waktu.
+- **Baru:** rekor perkalian tersimpan per minggu. Dashboard orang tua membandingkan kotak hijau dan kecepatan tiap minggu, dan tabel minggu mana pun bisa dilihat lagi.
 
 ### 2.4.0 (30 Desember 2026): poin perkalian
 

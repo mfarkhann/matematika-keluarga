@@ -5,7 +5,7 @@ export const RIWAYAT = [
   "v": "2.5.0",
   "tgl": "30 Desember 2026",
   "j": "tabel perkalian mingguan",
-  "html": "<ul><li><b>Baru:</b> mulai Senin, 4 Januari 2027, tabel perkalian kosong lagi tiap Senin supaya bisa dihijaukan lagi. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.</li><li><b>Baru:</b> pasangan yang belum hijau muncul lebih dulu.</li><li><b>Baru:</b> dashboard orang tua menampilkan tabel minggu ini dan rekor sepanjang waktu.</li></ul>"
+  "html": "<ul><li><b>Baru:</b> mulai Senin, 4 Januari 2027, tabel perkalian kosong lagi tiap Senin supaya bisa dihijaukan lagi. Pasangan yang sudah pernah benar dapat separuh poin saat pertama kali benar di minggu itu.</li><li><b>Baru:</b> pasangan yang belum hijau muncul lebih dulu.</li><li><b>Baru:</b> rekor perkalian tersimpan per minggu. Dashboard orang tua membandingkan kotak hijau dan kecepatan tiap minggu, dan tabel minggu mana pun bisa dilihat lagi.</li></ul>"
  },
  {
   "v": "2.4.0",

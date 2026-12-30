@@ -205,21 +205,28 @@ const aktif = d => !!d && ((d.n || 0) + (d.x || 0)) > 0;
 // last = 1/0 jawaban terakhir benar/salah, w = waktu salah terakhir. Kunci "kali…" bukan id soal, jadi dilewati di daftar soal.
 const kaliKey = (a, b) => "kali" + Math.min(a, b) + "x" + Math.max(a, b);
 const isKali = id => String(id).indexOf("kali") === 0;
-// Tabel mingguan: m = tanggal Senin minggu terakhir pasangan ini muncul, tm = waktu benar tercepat minggu itu (0 = belum benar).
-// Tidak ada data yang dihapus saat minggu berganti: tm hanya dipakai bila m = minggu ini. t tetap rekor sepanjang waktu.
+// Rekor per minggu: mg = { tanggal Senin: waktu benar tercepat minggu itu (ms), 0 = muncul tetapi belum benar }.
+// Tidak ada yang dihapus saat minggu berganti, jadi minggu-minggu lama bisa dibandingkan. t tetap rekor sepanjang waktu.
+// Data sebelum mg ada (latihan perkalian baru dimulai akhir Desember 2026) dianggap rekor minggu KALI_AWAL.
 // Sebelum KALI_MINGGUAN tabel dan poin masih memakai rekor sepanjang waktu.
-const KALI_MINGGUAN = "2027-01-04";
+const KALI_MINGGUAN = "2027-01-04", KALI_AWAL = "2026-12-28";
 const mingguKali = ts => { const d = new Date(dayKey(ts) + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d); };
 const kaliReset = () => mingguKali() >= KALI_MINGGUAN;
-// Data pasangan yang berlaku minggu ini, dengan bentuk seperti data biasa (n, t). undefined = belum muncul minggu ini.
-const kaliIni = r => !kaliReset() ? r : r && r.m === mingguKali() ? { n: 1, t: r.tm || 0 } : undefined;
+const kaliMg = r => (r && r.mg) || (r && r.t ? { [KALI_AWAL]: r.t } : {});
+// Data pasangan untuk satu minggu, dengan bentuk seperti data biasa (n, t). undefined = tidak muncul minggu itu.
+// wk = tanggal Senin, "semua" untuk rekor sepanjang waktu, atau kosong untuk yang berlaku sekarang.
+function kaliLihat(r, wk) {
+  if (wk === "semua" || (!wk && !kaliReset())) return r;
+  const t = kaliMg(r)[wk || mingguKali()];
+  return t === undefined ? undefined : { n: 1, t: t };
+}
+const kaliIni = r => kaliLihat(r);
 function applyKali(p, a, b, ok, ms, ts) {
-  const id = kaliKey(a, b), r = p.q[id] || (p.q[id] = { n: 0, b: 0, s: 0 });
+  const id = kaliKey(a, b), r = p.q[id] || (p.q[id] = { n: 0, b: 0, s: 0 }), mg = mingguKali(ts);
+  r.mg = Object.assign({}, kaliMg(r));
+  r.mg[mg] = ok ? Math.min(r.mg[mg] || ms, ms) : r.mg[mg] || 0;
   r.n = (r.n || 0) + 1;
   if (ok) { r.b = (r.b || 0) + 1; r.t = r.t ? Math.min(r.t, ms) : ms; } else { r.s = (r.s || 0) + 1; r.w = ts; }
-  const mg = mingguKali(ts);
-  if (r.m !== mg) { r.m = mg; r.tm = 0; }
-  if (ok) r.tm = r.tm ? Math.min(r.tm, ms) : ms;
   r.r = ms; r.last = ok ? 1 : 0; p.last = ts;
   const d = hariRec(p, ts); d.x = (d.x || 0) + 1;
   return id;
@@ -235,17 +242,17 @@ const kaliRekor = r => (kaliIni(r) || {}).t || 0;
 const kaliLambat = (r, ms) => { const t = kaliRekor(r); return !!(r && r.b > 0 && t && Math.round(ms / 100) > Math.round(t / 100)); };
 const kaliDapat = (r, ok, ms) => !ok ? 0 : !(r && r.b > 0) ? kaliPoin(ok, ms) : kaliLambat(r, ms) ? POIN_KALI_LAMBAT : separuh(kaliPoin(ok, ms));
 const PASANG = []; for (let a = 1; a <= 10; a++) for (let b = a; b <= 10; b++) PASANG.push([a, b]);
-// selalu = true: rekor sepanjang waktu; tanpa itu: minggu ini.
-function kaliRingkas(q, selalu) { const c = { g: 0, y: 0, o: 0, r: 0, a: 0 }; PASANG.forEach(([a, b]) => { const r = (q || {})[kaliKey(a, b)]; c[kaliWarna(selalu ? r : kaliIni(r))]++; }); return c; }
+// wk: lihat kaliLihat.
+function kaliRingkas(q, wk) { const c = { g: 0, y: 0, o: 0, r: 0, a: 0 }; PASANG.forEach(([a, b]) => { const r = (q || {})[kaliKey(a, b)]; c[kaliWarna(kaliLihat(r, wk))]++; }); return c; }
 const detik = ms => (ms / 1000).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const WARNA_KALI = { g: "kurang dari 3 detik", y: "3 sampai 5 detik", o: "lebih dari 5 sampai 10 detik", r: "belum benar atau lebih dari 10 detik", a: "belum muncul" };
-function kaliTabel(q, selalu) {
+function kaliTabel(q, wk) {
   q = q || {};
   let h = `<table class="mx" aria-label="Tabel penguasaan perkalian 1 sampai 10"><tr><th>×</th>${[...Array(10)].map((_, j) => `<th>${j + 1}</th>`).join("")}</tr>`;
   for (let a = 1; a <= 10; a++) {
     h += `<tr><th>${a}</th>`;
     for (let b = 1; b <= 10; b++) {
-      const r0 = q[kaliKey(a, b)], r = selalu || !r0 ? r0 : (x => x && Object.assign({}, r0, x))(kaliIni(r0)), w = kaliWarna(r);
+      const r0 = q[kaliKey(a, b)], r = r0 && (x => x && Object.assign({}, r0, x))(kaliLihat(r0, wk)), w = kaliWarna(r);
       const tip = `${a} × ${b} = ${a * b}: ` + (!r || !r.n ? "belum muncul" : (r.t ? "tercepat " + detik(r.t) + " detik" : "belum benar") + ` · sejak awal benar ${r.b || 0}× · salah ${r.s || 0}×`);
       h += `<td class="m-${w}" title="${esc(tip)}">${r && r.t ? detik(r.t) : ""}</td>`;
     }
@@ -253,8 +260,8 @@ function kaliTabel(q, selalu) {
   }
   return h + "</table>";
 }
-function kaliLegenda(q, selalu) {
-  const c = kaliRingkas(q, selalu);
+function kaliLegenda(q, wk) {
+  const c = kaliRingkas(q, wk);
   return `<div class="leg">${["g", "y", "o", "r", "a"].map(w => `<span><i class="m-${w}"></i>${WARNA_KALI[w]} (${c[w]})</span>`).join("")}</div>
   <p class="mut"><small>Angka di kotak = waktu jawaban benar tercepat (detik). Tabel cermin: 7 × 8 dan 8 × 7 dihitung satu pasangan, jadi ada 55 pasangan. Angka dalam kurung = banyak pasangan.</small></p>`;
 }
@@ -806,7 +813,7 @@ function vFinal() {
   $.innerHTML = kepalaMenu("🏆 Simulasi Final") + (finCard() || `<div class="card"><p class="mut">Belum ada Simulasi Final yang dibuka orang tua.</p></div>`);
 }
 function lencana() {
-  const q = P.q, days = P.days, c = kaliRingkas(q, true);
+  const q = P.q, days = P.days, c = kaliRingkas(q, "semua");
   let benarN = 0; Object.keys(q).forEach(k => { if (!isKali(k) && q[k]) benarN += q[k].b || 0; });
   let tugasN = 0; for (let j = 1; j <= LIBUR.length; j++) if (lbStatus(j, P.log).selesai) tugasN++;
   const st = streak(days), fin = P.log.some(l => l && l.f && (l.st === "s" || l.st === "w")), Lv = level(totalPoin(days));
@@ -850,12 +857,12 @@ function materiUntuk(topik) { const ts = new Set(topik); return LIBUR.map((h, j)
 // ---------- perkalian 1–10 ----------
 function vKali() {
   if (KZ) return vKaliMain();
-  const c = kaliRingkas(P.q), td = P.days[dayKey()] || {};
+  const c = kaliRingkas(P.q), lalu = kaliReset() ? kaliRingkas(P.q, mingguKali(senin(1))).g : 0, td = P.days[dayKey()] || {};
   $.innerHTML = kepalaMenu("✖️ Perkalian 1–10", "Ketik jawabannya secepat dan setepat mungkin. Makin cepat, makin banyak poin.") +
   `<div class="card"><h2>Mulai tantangan</h2><div class="baris">${[5, 7, 10].map(n => `<button data-act="kaliMulai" data-n="${n}">${n} soal</button>`).join("")}</div>
   <p class="mut"><small>Benar kurang dari 3 detik: 10 poin · 3 sampai 5 detik: 7 · sampai 10 detik: 4 · lebih lama: 2.<br>Sudah pernah benar: separuh poin ${kaliReset() ? "saat pertama kali benar minggu ini, atau " : ""}bila menyamai atau memecahkan rekormu${kaliReset() ? " minggu ini" : ""}, 1 poin bila lebih lambat.<br>${td.kb ? "✓ Bonus ronde sempurna hari ini sudah didapat." : "Ronde pertama yang semua benar hari ini: bonus 10."}</small></p></div>
   <div class="card"><h2>${kaliReset() ? "Peta perkalianmu minggu ini" : "Peta perkalianmu"}</h2><div class="stats"><div class="stat"><b>${c.g}/55</b><small>kotak hijau</small></div><div class="stat"><b>${c.a}</b><small>belum muncul</small></div><div class="stat"><b>${td.x || 0}</b><small>dijawab hari ini</small></div></div>
-  <p class="mut"><small>${c.g === 55 ? "Semua hijau. Luar biasa! 👑" : kaliReset() ? "Hijaukan semua kotak sebelum hari Minggu berakhir. Senin tabelnya kosong lagi." : "Mulai Senin, 4 Januari, tabel ini kosong lagi tiap minggu. Siap menghijaukannya?"}</small></p>
+  <p class="mut"><small>${c.g === 55 ? "Semua hijau. Luar biasa! 👑" : kaliReset() ? (lalu ? "Minggu lalu kamu dapat " + lalu + " kotak hijau. " : "") + "Hijaukan semua kotak sebelum hari Minggu berakhir. Senin tabelnya kosong lagi." : "Mulai Senin, 4 Januari, tabel ini kosong lagi tiap minggu. Siap menghijaukannya?"}</small></p>
   <details ${kaliReset() ? "open" : ""}><summary>Lihat tabel warna</summary>${kaliTabel(P.q)}${kaliLegenda(P.q)}</details></div>`;
 }
 A.kaliMulai = d => {
@@ -1238,19 +1245,37 @@ function bankCard() {
   <p class="mut" role="status">${esc(MSGB)}</p></div>`;
 }
 // Tabel penguasaan perkalian 1–10 di kartu anak (dashboard orang tua).
+// Ringkasan tiap minggu yang ada latihannya, terbaru dulu (minggu ini selalu ada).
+let KW = ""; // minggu yang tabelnya sedang dilihat; kosong = minggu ini
+function kaliMinggu(q) {
+  const wks = new Set([mingguKali()]), rs = PASANG.map(([a, b]) => kaliMg(q[kaliKey(a, b)]));
+  rs.forEach(m => Object.keys(m).forEach(k => wks.add(k)));
+  const urut = [...wks].sort().reverse();
+  return urut.map((wk, i) => {
+    const w = rs.map(m => m[wk] || 0), l = rs.map(m => m[urut[i + 1]] || 0), ada = w.filter(t => t), a = new Date(wk + "T00:00:00"), z = new Date(a); z.setDate(a.getDate() + 6);
+    const dua = w.map((t, j) => [t, l[j]]).filter(x => x[0] && x[1]);
+    return { wk: wk, nama: wk === mingguKali() ? "Minggu ini" : tglPendek(a) + " – " + tglPendek(z), g: w.filter(t => t && t < 3000).length, n: ada.length, rata: ada.length ? ada.reduce((s, t) => s + t, 0) / ada.length : 0,
+      sama: dua.length, cepat: dua.filter(x => Math.round(x[0] / 100) < Math.round(x[1] / 100)).length };
+  });
+}
+document.addEventListener("change", e => { if (e.target && e.target.id === "kwk") { KW = e.target.value === mingguKali() ? "" : e.target.value; e.target.blur(); render(true); } });
 function kaliBlock(q, days) {
   let x7 = 0; for (let i = 0; i < 7; i++) x7 += ((days[dayKey(Date.now() - i * 864e5)] || {}).x || 0);
-  const c = kaliRingkas(q, true), mg = kaliReset();
-  if (mg && c.a < 55) {
-    const m = kaliRingkas(q);
-    return `<div class="hd">Perkalian 1–10 minggu ini · ${m.g} dari 55 hijau</div>
-  <p class="mut"><small>Kosong lagi tiap Senin. ${x7} soal perkalian dijawab dalam 7 hari terakhir.</small></p>
-  ${kaliTabel(q)}${kaliLegenda(q)}
-  <details><summary>Rekor sepanjang waktu · ${c.g} dari 55 hijau</summary>${kaliTabel(q, true)}${kaliLegenda(q, true)}</details>`;
+  const c = kaliRingkas(q, "semua");
+  if (kaliReset() && c.a < 55) {
+    const ms = kaliMinggu(q), wk = KW === "semua" || ms.some(x => x.wk === KW) ? KW : ms[0].wk, m = kaliRingkas(q, wk);
+    return `<div class="hd">Perkalian 1–10 · perbandingan per minggu</div>
+  <table class="r7"><thead><tr><th scope="col">Minggu</th><th scope="col">Hijau</th><th scope="col">Rata-rata</th><th scope="col">Lebih cepat</th></tr></thead><tbody>
+  ${ms.slice(0, 8).map(x => `<tr class="${x.n ? "" : "kosong"}"><th scope="row">${esc(x.nama)}</th><td>${x.g}</td><td>${x.n ? detik(x.rata) + " dtk" : "–"}</td><td>${x.sama ? x.cepat + ` <small class="mut">dari ${x.sama}</small>` : "–"}</td></tr>`).join("")}
+  </tbody></table>
+  <p class="mut"><small>Hijau = pasangan yang dijawab benar kurang dari 3 detik, dari 55. Rata-rata = waktu tercepat tiap pasangan minggu itu. Lebih cepat = pasangan yang rekornya lebih cepat daripada minggu latihan sebelumnya, dari pasangan yang benar di kedua minggu.</small></p>
+  <label class="field"><b>Lihat tabel</b><select id="kwk" class="lebar">${ms.map(x => `<option value="${x.wk}" ${x.wk === wk ? "selected" : ""}>${esc(x.nama)} (${x.g} hijau)</option>`).join("")}<option value="semua" ${wk === "semua" ? "selected" : ""}>Rekor sepanjang waktu (${c.g} hijau)</option></select></label>
+  <p class="mut"><small>${m.g} dari 55 hijau. Tabel anak kosong lagi tiap Senin. ${x7} soal perkalian dijawab dalam 7 hari terakhir.</small></p>
+  ${kaliTabel(q, wk)}${kaliLegenda(q, wk)}`;
   }
   return `<div class="hd">Penguasaan perkalian 1–10 · ${c.g} dari 55 lancar</div>
   <p class="mut"><small>${c.a === 55 ? "Belum pernah latihan perkalian." : "Warna menurut jawaban benar tercepat. " + x7 + " soal perkalian dijawab dalam 7 hari terakhir."}</small></p>
-  ${kaliTabel(q, true)}${kaliLegenda(q, true)}`;
+  ${kaliTabel(q, "semua")}${kaliLegenda(q, "semua")}`;
 }
 function isSimLog(l) { return l && !Array.isArray(l) && l.y === "s"; }
 function simBlock(log) {
