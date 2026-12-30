@@ -49,8 +49,9 @@ Arti nomor versi, misalnya 2.3.1:
 
 ## Riwayat versi
 
-### 2.3.1 (30 Desember 2026): poin perkalian
+### 2.4.0 (30 Desember 2026): poin perkalian
 
+- **Baru:** orang tua bisa menghitung ulang poin 30 Desember dengan aturan perkalian yang baru di Performa anak, dan mengembalikannya lagi.
 - **Diperbarui:** perkalian yang sudah pernah benar hanya dapat 1 poin bila lebih lambat dari waktu tercepatnya. Bila menyamai atau memecahkan rekor, tetap separuh poin.
 - **Diperbarui:** bonus 10 poin untuk ronde perkalian yang semua benar hanya sekali sehari.
 
