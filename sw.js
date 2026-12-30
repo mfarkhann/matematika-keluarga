@@ -7,7 +7,7 @@
 //
 // VERSI diisi oleh alat/rilis.mjs dari README.md, sama dengan ?v= di index.html dan js/app.js. Jangan diganti dengan tangan.
 // Bila VERSI berubah, HP mengunduh versi baru di latar belakang lalu menawarkan "Muat ulang".
-const VERSI = "2.4.0";
+const VERSI = "2.5.0";
 const CACHE = "mk-" + VERSI;
 const FONT = "mk-font";
 const FB = "https://www.gstatic.com/firebasejs/12.19.0/";
