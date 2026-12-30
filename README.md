@@ -49,6 +49,11 @@ Arti nomor versi, misalnya 2.3.1:
 
 ## Riwayat versi
 
+### 2.3.1 (30 Desember 2026): poin perkalian
+
+- **Diperbarui:** perkalian yang sudah pernah benar hanya dapat 1 poin bila lebih lambat dari waktu tercepatnya. Bila menyamai atau memecahkan rekor, tetap separuh poin.
+- **Diperbarui:** bonus 10 poin untuk ronde perkalian yang semua benar hanya sekali sehari.
+
 ### 2.3.0 (30 Desember 2026): Tentang dan nomor versi
 
 - **Baru:** halaman Tentang berisi Readme dan riwayat versi. Buka dari tombol **Tentang** di bagian bawah halaman.

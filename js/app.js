@@ -1,8 +1,8 @@
-import * as B from "./backend.js?v=2.3.0";
-import PUB from "./soal-publik.js?v=2.3.0";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=2.3.0";
-import { MATERI } from "./materi.js?v=2.3.0";
-import { VERSI, README, RIWAYAT } from "./tentang.js?v=2.3.0";
+import * as B from "./backend.js?v=2.3.1";
+import PUB from "./soal-publik.js?v=2.3.1";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=2.3.1";
+import { MATERI } from "./materi.js?v=2.3.1";
+import { VERSI, README, RIWAYAT } from "./tentang.js?v=2.3.1";
 
 // ---------- konfigurasi ----------
 // Nomor versi (VERSI) dan semua ?v= diisi oleh alat/rilis.mjs dari "Riwayat versi" di README.md. Jangan diganti dengan tangan.
@@ -160,7 +160,8 @@ function answer(q, ok, a) { const ts = Date.now(); applyA(P, q.id, ok, ts, a); D
 // ---------- poin dan level ----------
 // Poin disimpan per hari di days[tanggal].p, jadi ikut tersinkron seperti data lain (aturan Firestore tidak berubah).
 // Hari dari versi lama (belum punya p) dihitung 10 poin per jawaban benar, supaya latihan sebelumnya ikut dihargai.
-// Kolom lain di days[tanggal]: x = jawaban perkalian, tb = bonus tugas hari ini sudah diberikan, m = materi yang sudah dibaca.
+// Kolom lain di days[tanggal]: x = jawaban perkalian, tb = bonus tugas hari ini sudah diberikan, m = materi yang sudah dibaca,
+// kb = bonus ronde perkalian sempurna sudah diberikan.
 const POIN_L = [10, 10, 15, 20]; // jawaban benar menurut tingkat (1 mudah, 2 sedang, 3 sulit)
 const POIN_SALAH = 2, POIN_KOMBO = 5, POIN_SESI = 10, POIN_SEMPURNA = 20, POIN_SIM = 30, POIN_TUGAS = 50, POIN_MATERI = 10;
 const perlu = L => 50 * L * (L - 1); // poin minimal untuk mencapai level L
@@ -213,6 +214,11 @@ function applyKali(p, a, b, ok, ms, ts) {
 // Warna penguasaan: g hijau (< 3 detik), y kuning (3–5), o oranye (> 5–10), r merah (belum pernah benar atau > 10), a abu (belum pernah muncul).
 const kaliWarna = r => !r || !r.n ? "a" : !r.t || r.t > 10000 ? "r" : r.t > 5000 ? "o" : r.t >= 3000 ? "y" : "g";
 const kaliPoin = (ok, ms) => !ok ? 0 : ms < 3000 ? 10 : ms <= 5000 ? 7 : ms <= 10000 ? 4 : 2;
+// Pasangan yang sudah pernah benar: separuh poin bila menyamai atau memecahkan waktu tercepatnya, 1 poin bila lebih lambat.
+// Dibandingkan per 0,1 detik, sama seperti waktu yang dilihat anak. r = data pasangan SEBELUM jawaban ini dicatat.
+const POIN_KALI_LAMBAT = 1, POIN_KALI_SEMPURNA = 10;
+const kaliLambat = (r, ms) => !!(r && r.b > 0 && r.t && Math.round(ms / 100) > Math.round(r.t / 100));
+const kaliDapat = (r, ok, ms) => !ok ? 0 : !(r && r.b > 0) ? kaliPoin(ok, ms) : kaliLambat(r, ms) ? POIN_KALI_LAMBAT : separuh(kaliPoin(ok, ms));
 const PASANG = []; for (let a = 1; a <= 10; a++) for (let b = a; b <= 10; b++) PASANG.push([a, b]);
 function kaliRingkas(q) { const c = { g: 0, y: 0, o: 0, r: 0, a: 0 }; PASANG.forEach(([a, b]) => { c[kaliWarna((q || {})[kaliKey(a, b)])]++; }); return c; }
 const detik = ms => (ms / 1000).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -796,7 +802,7 @@ function vPrestasi() {
   $.innerHTML = kepalaMenu("🏅 Prestasiku") + heroCard() +
   `<div class="card"><h2>📊 Poin mingguan</h2>${poinBlock(P.days, true)}</div>
   <div class="card"><h2>Lencana · ${lc.filter(x => x[2]).length} dari ${lc.length}</h2><div class="lencana">${lc.map(l => `<span class="${l[2] ? "" : "mati"}">${l[0]} ${esc(l[1])}</span>`).join("")}</div></div>
-  <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Soal yang sudah pernah dijawab benar: separuh poin (5, 8, 10)</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal, separuh bila pasangan itu sudah pernah benar</li></ul></div>
+  <div class="card"><h2>Cara dapat poin</h2><ul class="tugas"><li>Jawaban benar: mudah 10, sedang 15, sulit 20 poin</li><li>Soal yang sudah pernah dijawab benar: separuh poin (5, 8, 10)</li><li>Sudah mencoba tetapi belum tepat: 2 poin</li><li>Benar 3 kali berturut-turut: bonus kombo 5 poin</li><li>Selesai satu latihan: 10 poin, semua benar: tambah 20</li><li>Selesai simulasi: 30 poin</li><li>Tugas hari ini selesai: bonus 50 poin</li><li>Membaca materi singkat: 10 poin</li><li>Perkalian: makin cepat makin banyak, sampai 10 poin per soal. Pasangan yang sudah pernah benar: separuh poin bila menyamai atau memecahkan rekormu, 1 poin bila lebih lambat</li><li>Ronde perkalian semua benar: bonus 10 poin, sekali sehari</li></ul></div>
   <div class="card"><h2>Perkembangan per topik</h2>${rows || `<p class="mut">Belum ada data.</p>`}</div>`;
 }
 
@@ -829,7 +835,7 @@ function vKali() {
   const c = kaliRingkas(P.q), td = P.days[dayKey()] || {};
   $.innerHTML = kepalaMenu("✖️ Perkalian 1–10", "Ketik jawabannya secepat dan setepat mungkin. Makin cepat, makin banyak poin.") +
   `<div class="card"><h2>Mulai tantangan</h2><div class="baris">${[5, 7, 10].map(n => `<button data-act="kaliMulai" data-n="${n}">${n} soal</button>`).join("")}</div>
-  <p class="mut"><small>Benar kurang dari 3 detik: 10 poin · 3 sampai 5 detik: 7 · sampai 10 detik: 4 · lebih lama: 2. Semua benar: bonus 10.</small></p></div>
+  <p class="mut"><small>Benar kurang dari 3 detik: 10 poin · 3 sampai 5 detik: 7 · sampai 10 detik: 4 · lebih lama: 2.<br>Sudah pernah benar: separuh poin bila menyamai atau memecahkan rekormu, 1 poin bila lebih lambat.<br>${td.kb ? "✓ Bonus ronde sempurna hari ini sudah didapat." : "Ronde pertama yang semua benar hari ini: bonus 10."}</small></p></div>
   <div class="card"><h2>Peta perkalianmu</h2><div class="stats"><div class="stat"><b>${c.g}</b><small>pasangan lancar</small></div><div class="stat"><b>${c.a}</b><small>belum pernah muncul</small></div><div class="stat"><b>${td.x || 0}</b><small>dijawab hari ini</small></div></div>
   <details><summary>Lihat tabel warna</summary>${kaliTabel(P.q)}${kaliLegenda(P.q)}</details></div>`;
 }
@@ -848,6 +854,7 @@ function vKaliMain() {
     const ok = z.res.filter(r => r.ok).length, mnt = Math.round((z.res.length ? z.res[z.res.length - 1].at - z.t0 : 0) / 1000);
     $.innerHTML = `<h1 class="pop">${ok === z.list.length ? "Sempurna! 🎉" : ok >= z.list.length * 0.7 ? "Bagus sekali! 👏" : "Terus berlatih! 💪"}</h1>
     <div class="stats"><div class="stat"><b>${ok}/${z.list.length}</b><small>benar</small></div><div class="stat"><b class="poin">+${z.pt + z.bonus}</b><small>poin${z.bonus ? " (bonus " + z.bonus + ")" : ""}</small></div><div class="stat"><b>${mnt}</b><small>detik</small></div></div>
+    ${z.bonusSudah ? `<p class="mut"><small>Bonus ronde sempurna hari ini sudah didapat. Besok ada lagi!</small></p>` : ""}
     <div class="card">${z.res.map(r => `<div class="ses"><span>${r.a} × ${r.b} = ${r.ok ? r.a * r.b : `<s>${esc(r.v)}</s> ${r.a * r.b}`}</span><span><span class="tag m-${r.ok ? kaliWarna({ n: 1, t: r.ms }) : "r"}">${detik(r.ms)} dtk</span> ${r.pt ? "+" + r.pt : ""}</span></div>`).join("")}</div>
     <div class="baris"><button data-act="kaliMulai" data-n="${z.list.length}">Main lagi</button><button class="g" data-act="kaliKeluar">Selesai</button></div>`;
     return;
@@ -857,16 +864,16 @@ function vKaliMain() {
   <div class="bar" style="margin:6px 0 10px"><i class="p" style="width:${Math.round(z.i / z.list.length * 100)}%;background:var(--pri)"></i></div>
   <div class="card"><p id="kj" class="jam" role="timer">${fb ? "⏱ " + detik(fb.ms) + " detik" : "⏱ 0,0 detik"}</p>
   <p class="kali-soal" aria-live="polite">${a} × ${b} = <span id="kv" class="kali-isi${fb && !fb.ok ? " salah" : ""}">${esc(fb ? fb.v : z.v) || "?"}</span></p>
-  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>${fb.ul ? ` <small>(sudah pernah benar, separuh poin)</small>` : ""}` : `Belum tepat. ${a} × ${b} = ${a * b}`}</div>` : `<div class="kali-umpan" aria-hidden="true">&nbsp;</div>`}
+  ${fb ? `<div class="kali-umpan ${fb.ok ? "ok" : "no"}" role="status">${fb.ok ? `Benar! <span class="poin">+${fb.pt} poin</span>${fb.ul ? ` <small>(${fb.lb ? "rekormu " + detik(fb.rk) + " detik" : "sudah pernah benar, separuh poin"})</small>` : ""}` : `Belum tepat. ${a} × ${b} = ${a * b}`}</div>` : `<div class="kali-umpan" aria-hidden="true">&nbsp;</div>`}
   ${fb && !fb.ok ? `<button class="lebar" data-act="kaliLanjut" style="margin-top:12px;min-height:60px">Lanjut</button>` : `<div class="pad" role="group" aria-label="Tombol angka">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-act="kaliKetik" data-k="${k}" ${fb ? "disabled" : ""}>${k}</button>`).join("")}<button data-act="kaliHapus" aria-label="Hapus" ${fb ? "disabled" : ""}>⌫</button><button data-act="kaliKetik" data-k="0" ${fb ? "disabled" : ""}>0</button><button class="jawab" data-act="kaliJawab" ${fb ? "disabled" : ""}>Jawab</button></div>`}</div>`;
 }
 A.kaliKetik = d => { if (!KZ || KZ.fb || KZ.done) return; if (KZ.v.length < 3) KZ.v += d.k; const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
 A.kaliHapus = () => { if (!KZ || KZ.fb || KZ.done) return; KZ.v = KZ.v.slice(0, -1); const e = $id("kv"); if (e) e.textContent = KZ.v || "?"; };
 A.kaliJawab = () => {
   const z = KZ; if (!z || z.fb || z.done || !z.v) return;
-  const ts = Date.now(), ms = ts - z.q0, [a, b] = z.list[z.i], ok = +z.v === a * b, ul = ok && pernahBenar(kaliKey(a, b)), pt = ul ? separuh(kaliPoin(ok, ms)) : kaliPoin(ok, ms);
+  const ts = Date.now(), ms = ts - z.q0, [a, b] = z.list[z.i], ok = +z.v === a * b, r0 = P.q[kaliKey(a, b)], rk = (r0 && r0.t) || 0, ul = ok && pernahBenar(kaliKey(a, b)), lb = ok && kaliLambat(r0, ms), pt = kaliDapat(r0, ok, ms);
   const id = applyKali(P, a, b, ok, ms, ts); DQ.add(id); DD.add(dayKey(ts));
-  z.res.push({ a: a, b: b, v: z.v, ok: ok, ms: ms, pt: pt, at: ts }); z.pt += pt; z.fb = { ok: ok, ms: ms, pt: pt, v: z.v, ul: ul };
+  z.res.push({ a: a, b: b, v: z.v, ok: ok, ms: ms, pt: pt, at: ts }); z.pt += pt; z.fb = { ok: ok, ms: ms, pt: pt, v: z.v, ul: ul, lb: lb, rk: rk };
   if (pt) tambahPoin(pt); else sched();
   render(true);
   if (ok) kNext = setTimeout(A.kaliLanjut, 800);
@@ -876,7 +883,10 @@ A.kaliLanjut = () => {
   z.fb = null; z.v = ""; z.i++;
   if (z.i >= z.list.length) {
     z.done = true; clearInterval(ktm);
-    if (z.res.every(r => r.ok)) { z.bonus = 10; tambahPoin(10); }
+    if (z.res.every(r => r.ok)) {
+      const d = hariRec(P, Date.now());
+      if (d.kb) z.bonusSudah = true; else { d.kb = 1; z.bonus = POIN_KALI_SEMPURNA; tambahPoin(z.bonus); }
+    }
     const L1 = level(totalPoin(P.days)); if (L1 > z.L0) toast("Naik ke Level " + L1 + "! " + judul(L1));
     flush();
   } else z.q0 = Date.now();

@@ -1,6 +1,12 @@
 // Dibuat otomatis dari README.md oleh alat/rilis.mjs. Jangan diubah langsung.
-export const VERSI = "2.3.0";
+export const VERSI = "2.3.1";
 export const RIWAYAT = [
+ {
+  "v": "2.3.1",
+  "tgl": "30 Desember 2026",
+  "j": "poin perkalian",
+  "html": "<ul><li><b>Diperbarui:</b> perkalian yang sudah pernah benar hanya dapat 1 poin bila lebih lambat dari waktu tercepatnya. Bila menyamai atau memecahkan rekor, tetap separuh poin.</li><li><b>Diperbarui:</b> bonus 10 poin untuk ronde perkalian yang semua benar hanya sekali sehari.</li></ul>"
+ },
  {
   "v": "2.3.0",
   "tgl": "30 Desember 2026",
