@@ -1,11 +1,11 @@
-import * as B from "./backend.js?v=20261229a";
-import PUB from "./soal-publik.js?v=20261229a";
-import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=20261229a";
-import { MATERI } from "./materi.js?v=20261229a";
+import * as B from "./backend.js?v=2.3.0";
+import PUB from "./soal-publik.js?v=2.3.0";
+import { RENCANA, FASE, MULAI, LIBUR, LIBUR_MULAI } from "./rencana-osn.js?v=2.3.0";
+import { MATERI } from "./materi.js?v=2.3.0";
+import { VERSI, README, RIWAYAT } from "./tentang.js?v=2.3.0";
 
 // ---------- konfigurasi ----------
-// Versi aplikasi. Setiap rilis, ganti angka ini SAMA di: index.html (?v=), impor di atas (?v=), dan sw.js (VERSI).
-const VERSI = "20261229a";
+// Nomor versi (VERSI) dan semua ?v= diisi oleh alat/rilis.mjs dari "Riwayat versi" di README.md. Jangan diganti dengan tangan.
 const L = ["", "Mudah", "Sedang", "Sulit"];
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 // Simulasi: n = jumlah soal, m = menit, tipe = "isian" | "pg" | "" (semua), src = awalan sumber soal.
@@ -91,10 +91,10 @@ function errText(e) {
     "auth/weak-password": "Password minimal 6 karakter.",
     "auth/invalid-email": "Format email salah.",
     "auth/too-many-requests": "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
-    "auth/operation-not-allowed": "Metode masuk belum diaktifkan di Firebase (lihat README, langkah A2).",
-    "auth/admin-restricted-operation": "Metode masuk belum diaktifkan di Firebase (lihat README, langkah A2).",
+    "auth/operation-not-allowed": "Metode masuk belum diaktifkan di Firebase (lihat docs/PANDUAN.md, langkah A2).",
+    "auth/admin-restricted-operation": "Metode masuk belum diaktifkan di Firebase (lihat docs/PANDUAN.md, langkah A2).",
     "auth/network-request-failed": "Tidak ada koneksi internet.",
-    "permission-denied": "Ditolak oleh aturan keamanan. Pastikan aturan Firestore sudah dipasang (README, langkah A4).",
+    "permission-denied": "Ditolak oleh aturan keamanan. Pastikan aturan Firestore sudah dipasang (docs/PANDUAN.md, langkah A4).",
     "unavailable": "Server tidak terjangkau. Periksa koneksi internet.",
     "timeout": "Server belum menjawab. Biasanya karena sinyal lemah atau jaringan yang lambat.",
     "auth-lambat": "Server login belum menjawab. Biasanya karena sinyal lemah, atau jaringan (Wi-Fi kantor/sekolah, DNS pemblokir iklan) menghambat layanan Google. Coba ganti Wi-Fi atau data seluler, lalu Muat ulang."
@@ -123,8 +123,8 @@ let UN = [];
 let KZ = null, ktm = null, kNext = null; // latihan perkalian yang sedang berjalan
 // Layar anak: beranda berisi menu, lalu satu layar per menu. Tombol kembali di HP kembali ke layar induknya.
 const LAYAR_ANAK = new Set(["home", "tugas", "topik", "simulasi", "final", "kali", "prestasi", "materi"]);
-let NAVD = 0, MI = 0, MAT_DARI = "tugas";
-const INDUK = { tugas: "home", topik: "home", simulasi: "home", final: "home", kali: "home", prestasi: "home", materi: () => MAT_DARI, dash: () => (CUR ? "home" : "pilih"), dashPerf: "dash", dashSet: "dash", dashSoal: "dash", riwayat: "dashPerf" };
+let NAVD = 0, MI = 0, MAT_DARI = "tugas", TENTANG_DARI = "kode";
+const INDUK = { tugas: "home", topik: "home", simulasi: "home", final: "home", kali: "home", prestasi: "home", materi: () => MAT_DARI, dash: () => (CUR ? "home" : "pilih"), dashPerf: "dash", dashSet: "dash", dashSoal: "dash", riwayat: "dashPerf", tentang: () => TENTANG_DARI };
 function induk(s) { const x = INDUK[s]; return typeof x === "function" ? x() : x; }
 function go(s) { scr = s; NAVD++; try { history.pushState({ s: s }, ""); } catch (e) { /* abaikan */ } render(true); window.scrollTo(0, 0); }
 function up() {
@@ -534,8 +534,9 @@ function typing() { const a = document.activeElement; return !!a && a.tagName ==
 function render(force) {
   if (!force && (Z || KZ || typing())) return;
   net();
+  if (!force && scr === "tentang") return; // isinya tetap; bagian yang sedang dibuka jangan tertutup lagi
   try { ({ setup: vSetup, muat: vMuat, kode: vKode, ortu: vOrtu, pilih: vPilih, home: vHome, dash: vDash, dashPerf: vDashPerf, dashSet: vDashSet, dashSoal: vDashSoal, riwayat: vRiwayat,
-    tugas: vTugas, topik: vTopik, simulasi: vSimulasi, final: vFinal, kali: vKali, prestasi: vPrestasi, materi: vMateri })[scr](); }
+    tugas: vTugas, topik: vTopik, simulasi: vSimulasi, final: vFinal, kali: vKali, prestasi: vPrestasi, materi: vMateri, tentang: vTentang })[scr](); }
   catch (e) {
     // Jangan diam-diam macet: tampilkan pesan galat dan jalan keluar.
     $.innerHTML = `<h1>Latihan Matematika</h1><div class="note" role="alert">Halaman tidak bisa ditampilkan (${esc((e && e.message) || e)}).</div>
@@ -551,7 +552,7 @@ const note = () => MSG ? `<div class="note" role="alert">${esc(MSG)}</div>` : ""
 function warn(t) { const e = $id("w"); if (e) e.textContent = t; }
 
 function vSetup() {
-  $.innerHTML = `<h1>Latihan Matematika</h1><div class="note">Aplikasi belum dihubungkan ke Firebase. Isi file <code>js/firebase-config.js</code> sesuai README, langkah A5.</div>`;
+  $.innerHTML = `<h1>Latihan Matematika</h1><div class="note">Aplikasi belum dihubungkan ke Firebase. Isi file <code>js/firebase-config.js</code> sesuai docs/PANDUAN.md, langkah A5.</div>`;
 }
 function vMuat() {
   const bad = ERR ? `<div class="note" role="alert">Penyimpanan tidak bisa dibuka (${esc(ERR)}). ${esc(MSG)}</div>` : "";
@@ -565,7 +566,8 @@ function vKode() {
   <div class="card"><label for="ko"><b>Kode keluarga</b></label><br>
   <input id="ko" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="contoh: jeruk-biru-meja-72" value="${esc(KODE_IN)}" data-enter="kodeMasuk" style="width:100%"><br>
   <button data-act="kodeMasuk">Masuk</button></div>
-  <button class="g" data-act="keOrtu">Orang tua? Masuk atau buat keluarga baru</button>`;
+  <button class="g" data-act="keOrtu">Orang tua? Masuk atau buat keluarga baru</button>
+  ${kakiVersi()}`;
 }
 function vOrtu() {
   $.innerHTML = `<div class="top"><h1>Akun orang tua</h1><button class="g" data-act="keKode">Kembali</button></div><div id="am">${note()}</div>
@@ -582,7 +584,8 @@ function vPilih() {
   <div class="card">${ids.length ? ids.map(id => `<button class="kid" data-act="pilih" data-id="${id}">${esc(KIDS[id].name)}<br><small class="mut">Terakhir latihan: ${rel(KIDS[id].last)}</small></button>`).join("") : (OFFLINE && offline() ? `<p class="mut">Daftar anak belum tersimpan di HP ini. Sambungkan internet sekali, lalu buka lagi.</p>` : `<p class="mut">Belum ada profil. Tulis nama anak di bawah untuk memulai.</p>`)}</div>
   <div class="card"><h2>Tambah anak</h2><input id="nm" maxlength="20" placeholder="Nama panggilan" autocomplete="off" data-enter="addKid"><button data-act="addKid">Tambah</button><p id="msg" class="mut" role="status"></p></div>
   ${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}
-  <p><button class="g" data-act="gantiKode"><small>Ganti kode keluarga</small></button></p>`;
+  <p><button class="g" data-act="gantiKode"><small>Ganti kode keluarga</small></button></p>
+  ${kakiVersi()}`;
 }
 // Soal yang sudah benar: jawaban terakhirnya benar (data lama tanpa "last" dianggap benar bila pernah benar).
 const benar = id => { const r = P && P.q[id]; return !!r && (r.last === 1 || (r.last === undefined && r.b > 0)); };
@@ -748,10 +751,10 @@ function vHome() {
     tile("kali", "t5", "✖️", "Perkalian 1–10", "Lancar " + c.g + " dari 55"),
     tile("prestasi", "t6" + (fin ? "" : " lebar2"), "🏅", "Prestasiku", "Poin mingguan, lencana, perkembangan")];
   $.innerHTML = `<div class="kepala"><span class="ava" aria-hidden="true">${esc(String(P.name).charAt(0).toUpperCase())}</span><span class="nama"><b>Halo, ${esc(P.name)}!</b><small id="sync" class="mut" role="status">${esc(OFFLINE && !SYNC ? "Tidak ada koneksi" : SYNC)}</small></span><button class="g" data-act="ganti">Ganti</button></div>
-  ${heroCard()}
+  ${kabarVersi()}${heroCard()}
   <p id="w" class="mut" role="status"></p>
   <nav class="menu" aria-label="Menu latihan">${tiles.join("")}</nav>
-  <div class="kaki"><button class="g" data-act="tes">Tes koneksi</button>${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}<br><small id="tesw" class="mut" role="status"></small><br><small class="mut">${Q.length} soal · ID ${esc(FID.slice(0, 5))} · versi ${VERSI}</small></div>`;
+  <div class="kaki"><button class="g" data-act="tes">Tes koneksi</button>${PARENT ? `<button class="g" data-act="openDash">Dashboard orang tua</button>` : ""}<br><small id="tesw" class="mut" role="status"></small><br><small class="mut">${Q.length} soal · ID ${esc(FID.slice(0, 5))}</small><br>${tombolVersi()}</div>`;
 }
 A.menu = d => { if (LAYAR_ANAK.has(d.s) || (PARENT && /^dash(Perf|Set|Soal)$/.test(d.s))) go(d.s); };
 A.naik = () => up();
@@ -1036,12 +1039,13 @@ function vDash() {
   const sub = k ? esc(k.name) + ": " + poinMinggu(k.days || {}, 0).toLocaleString("id-ID") + " poin minggu ini" : "Belum ada anak";
   $.innerHTML = `<div class="kembali"><button class="g" data-act="tutupDash" aria-label="Kembali">‹ Kembali</button><h1>👪 Dashboard orang tua</h1></div>
   <p class="mut"><small>Diperbarui otomatis saat anak latihan.</small></p>
+  ${kabarVersi()}
   <nav class="menu" aria-label="Menu orang tua">
   ${tile("dashPerf", "t1 lebar2", "📈", "Performa anak", sub)}
   ${tile("dashSet", "t2", "⚙️", "Pengaturan", "Kode keluarga, Simulasi Final, data anak")}
   ${tile("dashSoal", "t3", "📤", "Soal tambahan", BANKS.length + " file soal")}
   </nav>
-  <div class="kaki"><button class="g" data-act="keluarAkun">Keluar akun orang tua</button><br><small class="mut">${ids.length} anak · versi ${VERSI}</small></div>`;
+  <div class="kaki"><button class="g" data-act="keluarAkun">Keluar akun orang tua</button><br><small class="mut">${ids.length} anak</small><br>${tombolVersi()}</div>`;
 }
 // Anak yang sedang dilihat di Performa: pilihan terakhir di perangkat ini, lalu Khansa, lalu yang terakhir latihan.
 let DK = ls.get("mat.dashAnak") || "";
@@ -1255,10 +1259,25 @@ function vRiwayat() {
   <label class="field"><b>Kelompok soal</b><select id="rwg">${opt("", "Semua kelompok", RWF.g)}${grps.map(g => opt(g, g + " (" + nGrp[g] + ")", RWF.g)).join("")}</select></label>
   <label class="field"><b>Topik</b><select id="rwt">${opt("", "Semua topik", RWF.t)}${tops.map(t => opt(t, t, RWF.t)).join("")}</select></label>
   <label class="field"><b>Urutkan</b><select id="rwu">${opt("banyak", "Paling sering salah", RWF.u)}${opt("baru", "Terakhir salah", RWF.u)}${opt("topik", "Topik", RWF.u)}${opt("kelompok", "Kelompok soal", RWF.u)}</select></label></div>` : ""}
-  <p class="mut"><small>Tanggal salah terakhir baru dicatat mulai versi 20261219b, dan jawaban yang dipilih anak baru dicatat mulai versi 20261220a (maksimal 3 jawaban salah terakhir per soal). Kesalahan sebelum itu tampil tanpa tanggal atau tanpa jawaban anak.${hilang ? " " + hilang + " soal tidak ditampilkan karena file soalnya sudah dihapus." : ""}</small></p>
+  <p class="mut"><small>Tanggal salah terakhir baru dicatat mulai 19 Desember 2026, dan jawaban yang dipilih anak baru dicatat mulai 20 Desember 2026 (maksimal 3 jawaban salah terakhir per soal). Kesalahan sebelum itu tampil tanpa tanggal atau tanpa jawaban anak.${hilang ? " " + hilang + " soal tidak ditampilkan karena file soalnya sudah dihapus." : ""}</small></p>
   ${!ada.length ? `<div class="card"><p class="mut">Belum ada soal yang pernah dijawab salah.</p></div>` : !list.length ? `<div class="card"><p class="mut">Tidak ada soal untuk pilihan ini.</p></div>` : list.slice(0, RWN).map(item).join("")}
   ${list.length > RWN ? `<p class="mut"><small>Menampilkan ${RWN} dari ${list.length} soal.</small></p><button class="g" data-act="rwLagi">Tampilkan 20 lagi</button>` : ""}
   <p><button class="g" data-act="rwTutup">Kembali ke dashboard</button></p>`;
+}
+
+// ---------- tentang: isi README dan riwayat versi ----------
+// Isinya (js/tentang.js) dibuat dari README.md oleh alat/rilis.mjs, jadi README dan aplikasi selalu sama.
+const LIHAT = "mat.versi"; // versi terakhir yang catatannya sudah dibuka atau ditutup di perangkat ini
+const tombolVersi = () => `<button class="g" data-act="tentang">Tentang · Versi ${VERSI}</button>`;
+const kakiVersi = () => `<div class="kaki">${tombolVersi()}</div>`;
+const kabarVersi = () => ls.get(LIHAT) === VERSI ? "" : `<div class="note kabar" role="status"><span>✨ <b>Versi ${VERSI}</b> sudah hadir.</span><span><button data-act="tentang">Lihat yang baru</button><button class="g" data-act="kabarTutup">Tutup</button></span></div>`;
+A.kabarTutup = () => { ls.set(LIHAT, VERSI); render(true); };
+A.tentang = () => { ls.set(LIHAT, VERSI); TENTANG_DARI = scr; go("tentang"); };
+function vTentang() {
+  const lipat = (judul, isi, buka) => `<details${buka ? " open" : ""}><summary>${judul}</summary><div class="isi">${isi}</div></details>`;
+  $.innerHTML = kepalaMenu("ℹ️ Tentang aplikasi", "Versi " + VERSI + " · " + RIWAYAT[0].tgl) +
+  `<div class="card tentang"><h2>Riwayat versi</h2>${RIWAYAT.map((v, i) => lipat(`${v.v}${v.j ? ": " + v.j : ""} · ${v.tgl}`, v.html, !i)).join("")}</div>
+  <div class="card tentang"><h2>Readme</h2>${README.pembuka}${README.bagian.map(b => lipat(b.j, b.html)).join("")}</div>`;
 }
 
 // ---------- offline dan pembaruan ----------

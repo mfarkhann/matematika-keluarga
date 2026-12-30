@@ -5,9 +5,9 @@
 // - File berversi (?v=) dan modul Firebase: dari salinan di HP, karena isinya tidak pernah berubah.
 // - Data anak dan soal tambahan TIDAK lewat sini: itu disimpan oleh Firestore sendiri (cache di perangkat).
 //
-// Setiap rilis, ganti VERSI di bawah SAMA dengan ?v= di index.html dan js/app.js, juga VERSI di js/app.js.
+// VERSI diisi oleh alat/rilis.mjs dari README.md, sama dengan ?v= di index.html dan js/app.js. Jangan diganti dengan tangan.
 // Bila VERSI berubah, HP mengunduh versi baru di latar belakang lalu menawarkan "Muat ulang".
-const VERSI = "20261229a";
+const VERSI = "2.3.0";
 const CACHE = "mk-" + VERSI;
 const FONT = "mk-font";
 const FB = "https://www.gstatic.com/firebasejs/12.19.0/";
@@ -19,6 +19,7 @@ const INTI = [
   "js/soal-publik.js?v=" + VERSI,
   "js/rencana-osn.js?v=" + VERSI,
   "js/materi.js?v=" + VERSI,
+  "js/tentang.js?v=" + VERSI,
   "js/firebase-config.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
